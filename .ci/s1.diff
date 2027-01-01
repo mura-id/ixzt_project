@@ -1,0 +1,132 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 28b52e5..f5d0a6e 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -88,10 +88,11 @@ dependencies {
+   implementation(platform(libs.firebase.bom))
+   // implementation(libs.accompanist.permissions)
+   implementation(libs.androidx.activity.compose)
+-  // implementation(libs.androidx.camera.camera2)
+-  // implementation(libs.androidx.camera.core)
+-  // implementation(libs.androidx.camera.lifecycle)
+-  // implementation(libs.androidx.camera.view)
++  implementation(libs.androidx.camera.camera2)
++  implementation(libs.androidx.camera.core)
++  implementation(libs.androidx.camera.lifecycle)
++  implementation(libs.androidx.camera.view)
++  implementation(libs.mlkit.barcode.scanning)
+   implementation(libs.androidx.compose.material.icons.core)
+   implementation(libs.androidx.compose.material.icons.extended)
+   implementation(libs.androidx.compose.material3)
+@@ -111,6 +112,8 @@ dependencies {
+   implementation(libs.firebase.ai)
+   implementation(libs.firebase.firestore)
+   implementation(libs.firebase.auth)
++  implementation(libs.firebase.storage)
++  implementation(libs.firebase.functions)
+   implementation(libs.androidx.credentials)
+   implementation(libs.androidx.credentials.play.services)
+   implementation(libs.googleid)
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 13f3f75..0043d70 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -19,6 +19,7 @@
+         android:dataExtractionRules="@xml/data_extraction_rules"
+         android:fullBackupContent="@xml/backup_rules"
+         android:networkSecurityConfig="@xml/network_security_config"
++        android:usesCleartextTraffic="false"
+         android:icon="@mipmap/ic_launcher"
+         android:label="@string/app_name"
+         android:roundIcon="@mipmap/ic_launcher_round"
+diff --git a/app/src/main/java/com/example/core/SearchDebouncer.kt b/app/src/main/java/com/example/core/SearchDebouncer.kt
+new file mode 100644
+index 0000000..c5d5a46
+--- /dev/null
++++ b/app/src/main/java/com/example/core/SearchDebouncer.kt
+@@ -0,0 +1,23 @@
++package com.example.core
++
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++
++/** Runs [onQuery] only after [delayMs] without a newer [submit]. */
++class SearchDebouncer(
++    private val scope: CoroutineScope,
++    private val delayMs: Long = 300,
++    private val onQuery: (String) -> Unit
++) {
++    private var job: Job? = null
++
++    fun submit(query: String) {
++        job?.cancel()
++        job = scope.launch {
++            delay(delayMs)
++            onQuery(query)
++        }
++    }
++}
+diff --git a/app/src/main/java/com/example/model/IxztModels.kt b/app/src/main/java/com/example/model/IxztModels.kt
+index adce028..3d0a9a2 100644
+--- a/app/src/main/java/com/example/model/IxztModels.kt
++++ b/app/src/main/java/com/example/model/IxztModels.kt
+@@ -164,6 +164,7 @@ data class PublicProfile(
+     val userId: String = "",
+     val xztId: String = "",
+     val username: String = "",
++    val phoneNumber: String = "",
+     val displayName: String = "",
+     val bio: String = "",
+     val avatarEmoji: String = "⚡",
+@@ -450,6 +451,7 @@ sealed interface UsernameCheckResult {
+     data object Available : UsernameCheckResult
+     data object Taken : UsernameCheckResult
+     data object Invalid : UsernameCheckResult
++    data object NotLoggedIn : UsernameCheckResult
+     data class NetworkError(val message: String) : UsernameCheckResult
+ }
+ 
+diff --git a/app/src/main/java/com/example/ui/components/ChatComposerAndSheets.kt b/app/src/main/java/com/example/ui/components/ChatComposerAndSheets.kt
+index c664392..5246c04 100644
+--- a/app/src/main/java/com/example/ui/components/ChatComposerAndSheets.kt
++++ b/app/src/main/java/com/example/ui/components/ChatComposerAndSheets.kt
+@@ -439,7 +439,7 @@ fun ChatComposerBar(
+                 IconButton(onClick = onTogglePauseVn, modifier = Modifier.minimumInteractiveComponentSize().size(36.dp)) {
+                     Icon(
+                         imageVector = if (isRecordingPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+-                        contentDescription = "Pause/Resume VN",
++                        contentDescription = "Jeda atau Lanjutkan Rekaman",
+                         tint = palette.textPrimary
+                     )
+                 }
+diff --git a/app/src/main/java/com/example/ui/components/DynamicIslandPill.kt b/app/src/main/java/com/example/ui/components/DynamicIslandPill.kt
+index 7fdfc7f..d4cb7dd 100644
+--- a/app/src/main/java/com/example/ui/components/DynamicIslandPill.kt
++++ b/app/src/main/java/com/example/ui/components/DynamicIslandPill.kt
+@@ -269,7 +269,10 @@ fun DynamicIslandPill(
+                                     text = "${if (state.callType == "VIDEO") "Video Call" else "Voice Call"} • Active",
+                                     color = Color(0xFF9E9EA6),
+                                     fontSize = 10.sp,
+-                                    maxLines = 1
++                                    maxLines = 1,
++                                    // live region on the static status only — the call timer below
++                                    // ticks every second and must never be announced
++                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                 )
+                             }
+                             Row(
+diff --git a/app/src/main/java/com/example/ui/components/PermissionManagerDialog.kt b/app/src/main/java/com/example/ui/components/PermissionManagerDialog.kt
+index 05d28a1..3ad7e12 100644
+--- a/app/src/main/java/com/example/ui/components/PermissionManagerDialog.kt
++++ b/app/src/main/java/com/example/ui/components/PermissionManagerDialog.kt
+@@ -365,7 +365,7 @@ private fun PermissionItemCard(
+                 verticalAlignment = Alignment.CenterVertically,
+                 horizontalArrangement = Arrangement.spacedBy(4.dp)
+             ) {
+-                Icon(Icons.Rounded.CheckCircle, contentDescription = "Diizinkan", tint = IosEmerald, modifier = Modifier.size(14.dp))
++                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = IosEmerald, modifier = Modifier.size(14.dp))
+                 Text("Allowed", color = IosEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+             }
+         } else {

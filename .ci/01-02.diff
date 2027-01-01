@@ -1,0 +1,65 @@
+diff --git a/app/src/main/java/com/example/MainActivity.kt b/app/src/main/java/com/example/MainActivity.kt
+index a06a12b..4ee404f 100644
+--- a/app/src/main/java/com/example/MainActivity.kt
++++ b/app/src/main/java/com/example/MainActivity.kt
+@@ -26,14 +26,18 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.WindowInsetsSides
++import androidx.compose.foundation.layout.displayCutout
+ import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.navigationBarsPadding
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+@@ -517,6 +521,12 @@ private fun IxztMainShell(
+             val useTwoPane = maxWidth >= 840.dp
+ 
+             Scaffold(
++                // Horizontal display-cutout only (landscape punch-hole/camera): portrait top
++                // cutouts are already handled by each component's statusBarsPadding, and a full
++                // safeDrawing root would double every existing navigationBarsPadding().
++                // shortcut: thresholds below stay hand-rolled (600/840dp = Material medium/
++                // expanded) — add material3-window-size-class only if more size classes are needed.
++                modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                 containerColor = palette.background,
+                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                 snackbarHost = { SnackbarHost(snackbarHostState) },
+@@ -681,6 +691,8 @@ private fun IxztMainShell(
+                                     onPlayVn = { msg -> chatRoomVm.toggleVoiceNotePlayback(context, msg) },
+                                     onCyclePlaybackSpeed = { chatRoomVm.cyclePlaybackSpeed() },
+                                     onOpenViewOnce = { msg -> chatRoomVm.markViewOnceOpened(room.id, msg.id) },
++                                    viewOnceMedia = viewOnceMedia,
++                                    onViewOnceClosed = chatRoomVm::consumeViewOnceMedia,
+                                     onScheduleMessage = { txt, mins -> chatRoomVm.scheduleMessage(room.id, txt, mins) },
+                                     onCancelScheduled = { chatRoomVm.cancelScheduledMessage(it) },
+                                     onUpdateDisappearTimer = { chatRoomVm.updateDisappearTimer(room.id, it) },
+@@ -850,7 +862,7 @@ private fun IxztMainShell(
+ 
+                             if (useTwoPane && selectedTab == IxztTab.CHATS) {
+                                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+-                                    Box(modifier = Modifier.width(370.dp).fillMaxHeight()) {
++                                    Box(modifier = Modifier.width(370.dp).fillMaxHeight().navigationBarsPadding()) {
+                                         RenderChatsList()
+                                     }
+                                     Box(
+@@ -930,7 +942,9 @@ private fun IxztMainShell(
+                                         ) {
+                                             Box(
+                                                 modifier = if (useRail) {
+-                                                    Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth()
++                                                    // Rail mode hides the bottom bar: pad the gesture
++                                                    // nav so list/settings content is not covered
++                                                    Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth().navigationBarsPadding()
+                                                 } else {
+                                                     Modifier.fillMaxSize()
+                                                 }
