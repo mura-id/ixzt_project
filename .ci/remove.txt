@@ -1,1 +1,3 @@
 .aistudio/artifacts/brain/f74f4f32-1b89-422c-93e2-b2aeb0746f77/.system_generated/logs/media/step_497_media_0.jpg
+app/google-services.json
+app/src/main/java/com/example/core/AppCheckHelper.kt

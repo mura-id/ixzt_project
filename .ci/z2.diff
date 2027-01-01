@@ -1,0 +1,134 @@
+diff --git a/app/src/main/java/com/example/MainActivity.kt b/app/src/main/java/com/example/MainActivity.kt
+index 4ee404f..1afef59 100644
+--- a/app/src/main/java/com/example/MainActivity.kt
++++ b/app/src/main/java/com/example/MainActivity.kt
+@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.only
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+@@ -85,8 +86,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import androidx.lifecycle.viewmodel.initializer
+ import androidx.lifecycle.viewmodel.viewModelFactory
++import com.example.core.FcmTokenSync
+ import com.example.core.SecureStorage
+ import com.example.core.configureAppCheck
++import com.example.core.ensureNotificationChannel
+ import com.example.core.rememberCachedBase64Bitmap
+ import com.example.data.IxztAiService
+ import com.example.data.IxztChatRepository
+@@ -198,6 +201,13 @@ fun AppContent(
+         }
+     }
+ 
++    // FCM: create the notification channel once per launch and (re)sync this device's
++    // push token on login/logout/account switch; before login it stays local only.
++    LaunchedEffect(currentUser?.uid) {
++        ensureNotificationChannel(context)
++        FcmTokenSync.sync()
++    }
++
+     var showSplash by remember { mutableStateOf(true) }
+     LaunchedEffect(Unit) {
+         delay(700L)
+@@ -324,6 +334,7 @@ private fun IxztMainShell(
+     val storiesState by updatesVm.storiesState.collectAsStateWithLifecycle()
+ 
+     val scheduledState by chatRoomVm.scheduledState.collectAsStateWithLifecycle()
++    val viewOnceMedia by chatRoomVm.viewOnceMedia.collectAsStateWithLifecycle()
+     val messagesState by chatRoomVm.messagesState.collectAsStateWithLifecycle()
+     val aiStreamingReply by chatRoomVm.aiStreamingReply.collectAsStateWithLifecycle()
+     val translatedMessages by chatRoomVm.translatedMessages.collectAsStateWithLifecycle()
+@@ -807,6 +818,7 @@ private fun IxztMainShell(
+                                         auditLogsAdmin = auditLogsAdmin,
+                                         announcements = announcements,
+                                         onCheckUsername = { settingsVm.checkUsernameAvailability(it, userPrivate?.username.orEmpty()) },
++                                        onProfileScanned = { username -> chatListVm.resolveDeepLink("https://ixzt.app/u/@$username") },
+                                         onResetUsernameCheck = { settingsVm.resetUsernameCheck() },
+                                         onPinConfigured = {
+                                             settingsVm.updateSettings(mapOf("chatLockPin" to "CONFIGURED"))
+diff --git a/docs/FIREBASE_SETUP.md b/docs/FIREBASE_SETUP.md
+new file mode 100644
+index 0000000..0e41415
+--- /dev/null
++++ b/docs/FIREBASE_SETUP.md
+@@ -0,0 +1,16 @@
++# Firebase setup
++
++`app/google-services.json` is not committed any more.
++
++- Local build: download it from Firebase Console > Project settings > your Android app and put it in `app/`.
++- CI: store the whole file content in the repository secret `GOOGLE_SERVICES_JSON`.
++- `app/google-services.example.json` only shows the expected shape.
++
++## Owner steps (cannot be done from the code)
++
++1. The old file is still in git history. In Google Cloud Console > APIs & Services > Credentials,
++   restrict the Android key to package `com.aistudio.ixzt.kmxvpq` plus your SHA-1 fingerprints,
++   then rotate it. Test sign-in afterwards if you also restrict the key by API.
++2. Put the release SHA-256 in `hosting/.well-known/assetlinks.json`.
++3. `firebase deploy --only firestore,storage,functions,hosting` (functions need the Blaze plan).
++4. Deploy rules and release the app together: the new rules reject messages sent by old app versions.
+diff --git a/firestore.rules b/firestore.rules
+index ff44257..7e75582 100644
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -162,7 +162,7 @@ service cloud.firestore {
+              data.chatId is string && data.chatId.size() >= 1 && data.chatId.size() <= 128 &&
+              data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+              data.scheduledForEpochMs is int && data.scheduledForEpochMs > 0 &&
+-             data.status in ['PENDING', 'SENT', 'CANCELLED'] &&
++             data.status in ['PENDING', 'SENT', 'CANCELLED', 'FAILED'] &&
+              data.createdAt is timestamp &&
+              data.updatedAt is timestamp && data.updatedAt <= request.time;
+     }
+@@ -819,5 +819,16 @@ service cloud.firestore {
+ 
+       allow update, delete: if false;
+     }
++
++    // 11. FCM device tokens (token -> account mapping for push fan-out; reads are server-only
++    // via the Admin SDK, denied by the global safety net). Update is keyed on the caller's uid
++    // only so a device can re-claim its token after an in-place account switch; a stolen token
++    // can at most mute its own device, never claim another account's pushes.
++    match /fcm_tokens/{token} {
++      allow create, update: if isSignedIn() &&
++                            request.resource.data.uid == request.auth.uid &&
++                            request.resource.data.keys().hasOnly(['uid', 'updatedAt']);
++      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
++    }
+   }
+ }
+diff --git a/functions/index.js b/functions/index.js
+index 81c8e56..b9e346b 100644
+--- a/functions/index.js
++++ b/functions/index.js
+@@ -2,7 +2,10 @@ const functions = require("firebase-functions/v1");
+ const admin = require("firebase-admin");
+ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+ const { onCall, HttpsError } = require("firebase-functions/v2/https");
+-const { onDocumentDeleted } = require("firebase-functions/v2/firestore");
++const { onDocumentCreated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
++const { onSchedule } = require("firebase-functions/v2/scheduler");
++const { notifyNewMessage } = require("./push");
++const { processDueScheduled } = require("./scheduler");
+ const { consumeViewOnce } = require("./viewOnce");
+ 
+ admin.initializeApp();
+@@ -154,3 +157,12 @@ exports.purgeViewOnceSecret = onDocumentDeleted(
+   { document: "chats/{chatId}/messages/{messageId}", database: DATABASE_ID },
+   (event) => event.data.ref.collection("secret").doc("media").delete()
+ );
++
++exports.pushNewMessage = onDocumentCreated(
++  { document: "chats/{chatId}/messages/{messageId}", database: DATABASE_ID },
++  (event) => notifyNewMessage(getNamedDb(), admin.messaging(), event.params.chatId, event.data.data())
++);
++
++exports.sendScheduledMessages = onSchedule("every 1 minutes", async () => {
++  await processDueScheduled(getNamedDb());
++});

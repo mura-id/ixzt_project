@@ -1,0 +1,447 @@
+diff --git a/.gitignore b/.gitignore
+index 444abe2..4cc85a4 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -18,3 +18,6 @@ local.properties
+ debug.keystore
+ .android-preview/
+ *-debug.log
++
++# Firebase config: supplied locally or injected by CI, see docs/FIREBASE_SETUP.md
++app/google-services.json
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index f5d0a6e..1cd8718 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -114,11 +114,12 @@ dependencies {
+   implementation(libs.firebase.auth)
+   implementation(libs.firebase.storage)
+   implementation(libs.firebase.functions)
++  implementation(libs.firebase.messaging)
+   implementation(libs.androidx.credentials)
+   implementation(libs.androidx.credentials.play.services)
+   implementation(libs.googleid)
+   implementation(libs.firebase.appcheck.recaptcha)
+-  implementation(libs.firebase.appcheck.debug)
++  debugImplementation(libs.firebase.appcheck.debug)
+   implementation(libs.androidx.security.crypto)
+   implementation(libs.androidx.biometric)
+   implementation(libs.kotlinx.coroutines.android)
+diff --git a/app/proguard-rules.pro b/app/proguard-rules.pro
+index 59c039e..a13fd9c 100644
+--- a/app/proguard-rules.pro
++++ b/app/proguard-rules.pro
+@@ -18,3 +18,6 @@
+     public static int d(...);
+     public static int i(...);
+ }
++
++# Readable crash stack traces
++-keepattributes SourceFile,LineNumberTable
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 0043d70..4f5f65f 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -53,6 +53,17 @@
+                 <data android:scheme="ixzt" android:host="c" />
+             </intent-filter>
+         </activity>
++
++        <service
++            android:name=".core.IxztMessagingService"
++            android:exported="false">
++            <intent-filter>
++                <action android:name="com.google.firebase.MESSAGING_EVENT" />
++            </intent-filter>
++        </service>
++        <meta-data
++            android:name="com.google.firebase.messaging.default_notification_channel_id"
++            android:value="ixzt_messages" />
+     </application>
+ 
+ </manifest>
+diff --git a/app/src/main/java/com/example/data/IxztChatRepository.kt b/app/src/main/java/com/example/data/IxztChatRepository.kt
+index a41f6cb..1c5d000 100644
+--- a/app/src/main/java/com/example/data/IxztChatRepository.kt
++++ b/app/src/main/java/com/example/data/IxztChatRepository.kt
+@@ -1139,6 +1139,20 @@ class IxztChatRepository(
+         }
+     }
+ 
++    suspend fun findChatById(chatId: String): ChatRoom? {
++        val clean = chatId.trim()
++        if (clean.isBlank() || clean.length > 128) return null
++        return try {
++            requireUserId()
++            db.collection("chats").document(clean).get().await()
++                .toObject(ChatRoom::class.java, ServerTimestampBehavior.ESTIMATE)
++        } catch (e: CancellationException) {
++            throw e
++        } catch (_: Exception) {
++            null // no document, or rules deny the get (not a member)
++        }
++    }
++
+     suspend fun leavePublicChannel(chatId: String): Result<Unit> {
+         val path = "chats/$chatId"
+         return try {
+diff --git a/app/src/main/java/com/example/data/IxztProfileSocialRepository.kt b/app/src/main/java/com/example/data/IxztProfileSocialRepository.kt
+index d4e403d..89e27d9 100644
+--- a/app/src/main/java/com/example/data/IxztProfileSocialRepository.kt
++++ b/app/src/main/java/com/example/data/IxztProfileSocialRepository.kt
+@@ -858,7 +858,7 @@ class IxztProfileSocialRepository(
+         return try {
+             val uid = requireUserId()
+             val cleanNew = newUsername.trim().lowercase().removePrefix("@")
+-            val cleanOld = previousUsername?.trim().lowercase().removePrefix("@") ?: ""
++            val cleanOld = previousUsername?.trim()?.lowercase()?.removePrefix("@") ?: ""
+             if (!cleanNew.matches(Regex("^[a-z0-9._]{3,24}$"))) {
+                 return Result.failure(IllegalArgumentException("Username harus 3–24 karakter (huruf kecil, angka, titik, underscore)."))
+             }
+diff --git a/app/src/main/java/com/example/ui/screens/QRScannerScreen.kt b/app/src/main/java/com/example/ui/screens/QRScannerScreen.kt
+index 3f46f4d..cb8ae89 100644
+--- a/app/src/main/java/com/example/ui/screens/QRScannerScreen.kt
++++ b/app/src/main/java/com/example/ui/screens/QRScannerScreen.kt
+@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.FlashOn
+ import androidx.compose.material3.AlertDialog
+ import androidx.compose.material3.Button
+ import androidx.compose.material3.ButtonDefaults
++import androidx.compose.material3.ExperimentalMaterial3Api
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+@@ -38,6 +39,7 @@ import androidx.compose.material3.Scaffold
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TopAppBar
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -51,6 +53,8 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.viewinterop.AndroidView
++import androidx.lifecycle.LifecycleOwner
++import androidx.lifecycle.compose.LocalLifecycleOwner
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import androidx.lifecycle.viewmodel.initializer
+ import androidx.lifecycle.viewmodel.viewModelFactory
+@@ -58,6 +62,7 @@ import com.example.ui.viewmodel.QRScannerViewModel
+ import com.example.ui.viewmodel.ScannerState
+ import com.google.firebase.auth.FirebaseAuth
+ 
++@OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+ fun QRScannerScreen(
+     onProfileScanned: (username: String) -> Unit,
+@@ -151,7 +156,8 @@ fun QRScannerScreen(
+                 CameraPreview(
+                     modifier = Modifier.fillMaxSize(),
+                     context = context,
+-                    qrVm = qrVm
++                    qrVm = qrVm,
++                    torchOn = isFlashOn
+                 )
+ 
+                 // Scanning frame overlay
+@@ -253,7 +259,7 @@ fun QRScannerScreen(
+         }
+     }
+ 
+-    AlertDialog(
++    if (showErrorDialog) AlertDialog(
+         onDismissRequest = { showErrorDialog = false },
+         title = { Text("Peringatan", style = MaterialTheme.typography.titleMedium) },
+         text = { Text(errorMessage) },
+@@ -272,9 +278,16 @@ fun QRScannerScreen(
+ private fun CameraPreview(
+     modifier: Modifier = Modifier,
+     context: Context,
+-    qrVm: QRScannerViewModel
++    qrVm: QRScannerViewModel,
++    torchOn: Boolean
+ ) {
++    val lifecycleOwner = LocalLifecycleOwner.current
+     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
++    var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
++
++    LaunchedEffect(camera, torchOn) { camera?.cameraControl?.enableTorch(torchOn) }
++    // The camera is bound to the activity, so release it when the scanner is closed.
++    DisposableEffect(Unit) { onDispose { cameraProvider?.unbindAll() } }
+ 
+     AndroidView(
+         factory = { ctx ->
+@@ -292,7 +305,7 @@ private fun CameraPreview(
+                 cameraProviderFuture.addListener({
+                     val provider = cameraProviderFuture.get()
+                     cameraProvider = provider
+-                    bindCameraUseCases(provider, context, qrVm, previewView)
++                    camera = bindCameraUseCases(provider, lifecycleOwner, context, qrVm, previewView)
+                 }, androidx.core.content.ContextCompat.getMainExecutor(context))
+             }
+         }
+@@ -301,10 +314,11 @@ private fun CameraPreview(
+ 
+ private fun bindCameraUseCases(
+     cameraProvider: ProcessCameraProvider,
++    lifecycleOwner: LifecycleOwner,
+     context: Context,
+     qrVm: QRScannerViewModel,
+     previewView: PreviewView
+-) {
++): androidx.camera.core.Camera? {
+     val preview = Preview.Builder().build()
+     preview.setSurfaceProvider(previewView.surfaceProvider)
+ 
+@@ -320,15 +334,17 @@ private fun bindCameraUseCases(
+         qrVm.getAnalyzer()
+     )
+ 
+-    try {
++    return try {
++        cameraProvider.unbindAll()
+         cameraProvider.bindToLifecycle(
+-            androidx.lifecycle.ProcessLifecycleOwner.get(),
++            lifecycleOwner,
+             cameraSelector,
+             preview,
+             imageAnalyzer
+         )
+     } catch (e: Exception) {
+-        // Binding will be retried on next recomposition
++        // No usable back camera: leave the preview empty
++        null
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/example/ui/screens/SettingsScreen.kt b/app/src/main/java/com/example/ui/screens/SettingsScreen.kt
+index 47ecc2f..dbebf62 100644
+--- a/app/src/main/java/com/example/ui/screens/SettingsScreen.kt
++++ b/app/src/main/java/com/example/ui/screens/SettingsScreen.kt
+@@ -130,6 +130,7 @@ fun SettingsScreen(
+     vaultState: UiState<List<DeletedVaultItem>>,
+     chats: List<ChatRoom>,
+     usernameCheckResult: UsernameCheckResult = UsernameCheckResult.Idle,
++    onProfileScanned: (String) -> Unit = {},
+     isPermanentDeveloper: Boolean = false,
+     appConfig: AppConfig = AppConfig(),
+     allUsersAdmin: List<UserPrivate> = emptyList(),
+@@ -800,6 +801,7 @@ fun SettingsScreen(
+         QRScannerScreen(
+             onProfileScanned = { username ->
+                 showQrScanner = false
++                onProfileScanned(username)
+             },
+             onDismiss = { showQrScanner = false }
+         )
+diff --git a/app/src/main/java/com/example/ui/viewmodel/QRScannerViewModel.kt b/app/src/main/java/com/example/ui/viewmodel/QRScannerViewModel.kt
+index f9a9159..ea5f00a 100644
+--- a/app/src/main/java/com/example/ui/viewmodel/QRScannerViewModel.kt
++++ b/app/src/main/java/com/example/ui/viewmodel/QRScannerViewModel.kt
+@@ -92,9 +92,7 @@ class QRScannerViewModel(
+ 
+         // Clean old entries (keep map small)
+         if (lastProcessed.size > 100) {
+-            lastProcessed.keys().removeIf { key ->
+-                now - (lastProcessed[key] ?: 0L) > 60000L
+-            }
++            lastProcessed.entries.removeIf { now - it.value > 60000L }
+         }
+ 
+         val result = validateQrResult(rawValue)
+diff --git a/app/src/main/res/raw/keep.xml b/app/src/main/res/raw/keep.xml
+new file mode 100644
+index 0000000..59f1170
+--- /dev/null
++++ b/app/src/main/res/raw/keep.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- recaptcha_site_key is looked up by name, so resource shrinking must not drop it -->
++<resources xmlns:tools="http://schemas.android.com/tools"
++    tools:keep="@string/recaptcha_site_key" />
+diff --git a/firebase.json b/firebase.json
+index c2ad726..da8d44d 100644
+--- a/firebase.json
++++ b/firebase.json
+@@ -16,10 +16,31 @@
+   "firestore": [
+     {
+       "database": "ai-studio-android-ixzt-ed82b6d6-d029-425b-a64c-785477b25ada",
+-      "rules": "firestore.rules"
++      "rules": "firestore.rules",
++      "indexes": "firestore.indexes.json"
+     }
+   ],
+   "storage": {
+     "rules": "storage.rules"
++  },
++  "hosting": {
++    "public": "hosting",
++    "ignore": [
++      "firebase.json"
++    ],
++    "headers": [
++      {
++        "source": "/.well-known/assetlinks.json",
++        "headers": [
++          {
++            "key": "Content-Type",
++            "value": "application/json"
++          }
++        ]
++      }
++    ]
++  },
++  "functions": {
++    "source": "functions"
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/firestore.indexes.json b/firestore.indexes.json
+new file mode 100644
+index 0000000..2284ebb
+--- /dev/null
++++ b/firestore.indexes.json
+@@ -0,0 +1,19 @@
++{
++  "indexes": [
++    {
++      "collectionGroup": "scheduled_messages",
++      "queryScope": "COLLECTION_GROUP",
++      "fields": [
++        {
++          "fieldPath": "status",
++          "order": "ASCENDING"
++        },
++        {
++          "fieldPath": "scheduledForEpochMs",
++          "order": "ASCENDING"
++        }
++      ]
++    }
++  ],
++  "fieldOverrides": []
++}
+diff --git a/functions/scheduler.js b/functions/scheduler.js
+new file mode 100644
+index 0000000..b9adb91
+--- /dev/null
++++ b/functions/scheduler.js
+@@ -0,0 +1,87 @@
++const { FieldValue } = require("firebase-admin/firestore");
++
++/**
++ * Sends one due scheduled message. The chat message and the SENT status are written in the
++ * same transaction, so overlapping runs cannot send it twice and a failure leaves it PENDING
++ * for the next run. Problems that a retry cannot fix mark it FAILED.
++ */
++async function sendOne(db, ref, now) {
++  return db.runTransaction(async (tx) => {
++    const snap = await tx.get(ref);
++    if (!snap.exists) return "skipped";
++    const data = snap.data();
++    if (data.status !== "PENDING" || data.scheduledForEpochMs > now) return "skipped";
++
++    const uid = ref.parent.parent.id; // owner comes from the path, never from the document
++    const fail = (reason) => {
++      tx.update(ref, { status: "FAILED", lastError: reason, updatedAt: FieldValue.serverTimestamp() });
++      return "failed";
++    };
++    const text = String(data.text || "").slice(0, 4000);
++    if (!text || !/^[a-zA-Z0-9_\-]{1,128}$/.test(String(data.chatId))) return fail("invalid data");
++
++    const chatRef = db.collection("chats").doc(data.chatId);
++    const [chat, user] = await tx.getAll(chatRef, db.collection("users").doc(uid));
++    const room = chat.exists ? chat.data() : null;
++    const profile = user.exists ? user.data() : {};
++    if (!room || !(room.memberUids || []).includes(uid)) return fail("not a member");
++    if (room.onlyAdminsCanPost === true && !(room.adminUids || []).includes(uid)) return fail("posting not allowed");
++    if (profile.banned === true) return fail("account banned");
++
++    const stamp = FieldValue.serverTimestamp();
++    const expiresIn = Number(room.disappearTimerSeconds || 0);
++    tx.create(chatRef.collection("messages").doc(`sched_${ref.id}`), {
++      chatId: data.chatId,
++      authorUid: uid,
++      senderType: "USER",
++      senderName: String(profile.displayName || "Pengguna").slice(0, 60),
++      memberUids: room.memberUids.slice(0, 500),
++      messageType: "TEXT",
++      text,
++      mediaDataBase64: "",
++      mediaUrl: "",
++      viewOnce: false,
++      viewOnceOpened: false,
++      viewedByUids: [uid],
++      edited: false,
++      pinned: false,
++      deletedForAll: false,
++      deliveryStatus: "DELIVERED",
++      readByUids: [uid],
++      reactionEntries: [],
++      pollOptions: [],
++      pollVotes: [],
++      expiresAtEpochMs: expiresIn > 0 ? now + expiresIn * 1000 : 0,
++      createdAt: stamp,
++      updatedAt: stamp,
++    });
++    tx.update(chatRef, {
++      lastMessageText: text.slice(0, 500),
++      lastMessageSenderId: uid,
++      lastMessageAt: stamp,
++      updatedAt: stamp,
++    });
++    tx.update(ref, { status: "SENT", sentAt: stamp, updatedAt: stamp });
++    return "sent";
++  });
++}
++
++async function processDueScheduled(db, now = Date.now()) {
++  const due = await db.collectionGroup("scheduled_messages")
++    .where("status", "==", "PENDING")
++    .where("scheduledForEpochMs", "<=", now)
++    .limit(100)
++    .get();
++  const totals = { sent: 0, failed: 0, skipped: 0, errors: 0 };
++  for (const doc of due.docs) {
++    try {
++      totals[await sendOne(db, doc.ref, now)] += 1;
++    } catch (error) {
++      totals.errors += 1;
++      console.error("Scheduled message left pending:", error.code || error.name);
++    }
++  }
++  return totals;
++}
++
++module.exports = { processDueScheduled };
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 41cc4da..f71ff58 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -94,6 +94,7 @@ firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appc
+ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
+ firebase-functions = { group = "com.google.firebase", name = "firebase-functions" }
+ firebase-storage = { group = "com.google.firebase", name = "firebase-storage" }
++firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
+ firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
+ mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version = "17.3.0" }
+ androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+diff --git a/hosting/.well-known/assetlinks.json b/hosting/.well-known/assetlinks.json
+new file mode 100644
+index 0000000..3f20d5d
+--- /dev/null
++++ b/hosting/.well-known/assetlinks.json
+@@ -0,0 +1,10 @@
++[
++  {
++    "relation": ["delegate_permission/common.handle_all_urls"],
++    "target": {
++      "namespace": "android_app",
++      "package_name": "com.aistudio.ixzt.kmxvpq",
++      "sha256_cert_fingerprints": ["REPLACE_WITH_RELEASE_SHA256_FINGERPRINT"]
++    }
++  }
++]
