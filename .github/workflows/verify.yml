@@ -2,7 +2,7 @@ name: verify
 
 on:
   push:
-    branches: ['integration/**', 'ci-bootstrap']
+    branches: ['integration/**', 'apply/**']
   pull_request:
     branches: [main]
 
@@ -15,6 +15,30 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Keep CI scripts and apply integration patches
+        id: apply
+        run: |
+          cp .github/scripts/smoke.sh "$RUNNER_TEMP/smoke.sh"
+          [ -d .ci ] || exit 0
+          cp -r .ci "$RUNNER_TEMP/ci"
+          git config user.name mura-id
+          git config user.email mura-id@users.noreply.github.com
+          git fetch -q https://github.com/IXZT-Corp/ixzt_project.git '+refs/pull/*/head:refs/remotes/pr/*'
+          git checkout -q --detach 89b73fd67a358847a98d6d374a44fd3f06633d9c
+          git apply --index "$RUNNER_TEMP"/ci/*.diff
+          xargs -d '\n' git rm -q -- < "$RUNNER_TEMP/ci/remove.txt"
+          TREE=$(git write-tree)
+          echo "tree=$TREE"
+          test "$TREE" = "$(cat "$RUNNER_TEMP/ci/tree.txt")"
+          PARENTS="-p HEAD"
+          for n in $(cat "$RUNNER_TEMP/ci/parents.txt"); do PARENTS="$PARENTS -p refs/remotes/pr/$n"; done
+          C=$(git commit-tree "$TREE" $PARENTS -F "$RUNNER_TEMP/ci/message.txt")
+          git checkout -q -B integration/all-fixes "$C"
+          git push -qf origin integration/all-fixes
+          echo "INTEGRATION_SHA=$C" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,7 +53,6 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           mkdir -p out
-          # Android's public, standard debug keystore values (required by build.gradle.kts).
           keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           CI_PW=$(openssl rand -hex 16)
           echo "::add-mask::$CI_PW"
@@ -46,7 +69,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          bash ./gradlew :app:compileDebugKotlin --continue 2>&1 | tee out/compile.log
+          bash ./gradlew :app:compileDebugKotlin --continue --stacktrace 2>&1 | tee out/compile.log
 
       - name: Unit tests
         id: unit
@@ -90,7 +113,7 @@ jobs:
         run: |
           set -o pipefail
           (
-            npm install --no-save --no-audit --no-fund @firebase/rules-unit-testing firebase firebase-tools
+            npm install --no-save --no-audit --no-fund @firebase/rules-unit-testing firebase firebase-tools@15
             npx firebase emulators:exec --only firestore,storage --project demo-no-project "node --test --test-concurrency=1 *.test.js"
           ) 2>&1 | tee out/rules.log
 
@@ -109,12 +132,13 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          script: bash .github/scripts/smoke.sh
+          script: bash ${{ runner.temp }}/smoke.sh
 
       - name: Summary and publish
         if: always()
         env:
           RESULT: |
+            apply=${{ steps.apply.outcome }}
             compile=${{ steps.compile.outcome }}
             unit=${{ steps.unit.outcome }}
             assembleDebug=${{ steps.debug.outcome }}
@@ -122,10 +146,10 @@ jobs:
             functions=${{ steps.functions.outcome }}
             firestoreRules=${{ steps.rules.outcome }}
             emulator=${{ steps.screenshot.outcome }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out publish
-          printf '%s\nsha=%s\n' "$RESULT" "$GITHUB_SHA" | tee out/summary.txt
+          printf '%s\nsha=%s\nintegration=%s\n' "$RESULT" "$GITHUB_SHA" "${INTEGRATION_SHA:-}" | tee out/summary.txt
+          cp out/summary.txt publish/
           for f in out/*.log; do
             [ -e "$f" ] || continue
             { grep -nE '^e:|error:|FAILED|Exception:|not ok|What went wrong' "$f" | head -150; echo '----- tail -----'; tail -80 "$f"; } > "publish/$(basename "$f")"
@@ -138,7 +162,7 @@ jobs:
             git config user.email ci-bot@users.noreply.github.com
             git add -A
             git commit -qm "ci results for $GITHUB_SHA"
-            git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ci-results
+            git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-results
           fi
 
       - name: Fail if any check failed

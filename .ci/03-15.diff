@@ -1,0 +1,46 @@
+diff --git a/functions/index.js b/functions/index.js
+index 031c86e..81c8e56 100644
+--- a/functions/index.js
++++ b/functions/index.js
+@@ -1,6 +1,9 @@
+ const functions = require("firebase-functions/v1");
+ const admin = require("firebase-admin");
+ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
++const { onCall, HttpsError } = require("firebase-functions/v2/https");
++const { onDocumentDeleted } = require("firebase-functions/v2/firestore");
++const { consumeViewOnce } = require("./viewOnce");
+ 
+ admin.initializeApp();
+ 
+@@ -78,6 +81,8 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
+   // 1. Delete user subcollections and primary private/public docs
+   const userRef = db.collection("users").doc(uid);
+   await db.recursiveDelete(userRef);
++  await db.collection("rate_limits").doc(uid).delete().catch(() => {});
++  await db.collection("story_limits").doc(uid).delete().catch(() => {});
+   await db.collection("public_directory").doc(uid).delete().catch(() => {});
+ 
+   // 2. Release atomic @username locks owned by this user
+@@ -130,3 +135,22 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
+     console.warn("Storage cleanup skipped or bucket unavailable:", err && err.message ? err.message : "unknown");
+   }
+ });
++
++const isValidId = (id) => typeof id === "string" && /^[a-zA-Z0-9_\-]{1,128}$/.test(id);
++
++exports.getViewOnceMedia = onCall(async (request) => {
++  if (!request.auth) {
++    throw new HttpsError("unauthenticated", "Pengguna harus masuk terlebih dahulu.");
++  }
++  const { chatId, messageId } = request.data || {};
++  if (!isValidId(chatId) || !isValidId(messageId)) {
++    throw new HttpsError("invalid-argument", "chatId atau messageId tidak valid.");
++  }
++  return consumeViewOnce(getNamedDb(), request.auth.uid, chatId, messageId);
++});
++
++// Deleting a message also removes its server-only view-once payload
++exports.purgeViewOnceSecret = onDocumentDeleted(
++  { document: "chats/{chatId}/messages/{messageId}", database: DATABASE_ID },
++  (event) => event.data.ref.collection("secret").doc("media").delete()
++);
