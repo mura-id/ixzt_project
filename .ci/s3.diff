@@ -1,0 +1,175 @@
+diff --git a/app/src/main/java/com/example/ui/screens/settings/PrivacySettingsScreen.kt b/app/src/main/java/com/example/ui/screens/settings/PrivacySettingsScreen.kt
+index b3a01c2..768062a 100644
+--- a/app/src/main/java/com/example/ui/screens/settings/PrivacySettingsScreen.kt
++++ b/app/src/main/java/com/example/ui/screens/settings/PrivacySettingsScreen.kt
+@@ -36,6 +36,7 @@ import androidx.compose.material3.AlertDialog
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -87,8 +88,9 @@ fun PrivacySettingsScreen(
+     var showVaultDialog by remember { mutableStateOf(false) }
+     var showBlockedDialog by remember { mutableStateOf(false) }
+     var showPermissionManager by remember { mutableStateOf(false) }
+-    val hasPinConfigured = remember(userPrivate?.userId, userPrivate?.chatLockPin, showPinDialog) {
+-        SecureStorage.hasPinConfigured(context, userPrivate?.userId.orEmpty()) ||
++    var hasPinConfigured by remember { mutableStateOf(false) }
++    LaunchedEffect(userPrivate?.userId, userPrivate?.chatLockPin, showPinDialog) {
++        hasPinConfigured = SecureStorage.hasPinConfigured(context, userPrivate?.userId.orEmpty()) ||
+             userPrivate?.chatLockPin == "CONFIGURED"
+     }
+ 
+diff --git a/app/src/main/java/com/example/ui/screens/settings/SettingsUiKit.kt b/app/src/main/java/com/example/ui/screens/settings/SettingsUiKit.kt
+index 2639b69..cf6b669 100644
+--- a/app/src/main/java/com/example/ui/screens/settings/SettingsUiKit.kt
++++ b/app/src/main/java/com/example/ui/screens/settings/SettingsUiKit.kt
+@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.semantics.heading
++import androidx.compose.ui.semantics.selected
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextOverflow
+@@ -236,10 +237,15 @@ fun IosRadioRow(
+     onClick: () -> Unit
+ ) {
+     val palette = LocalIxztPalette.current
++    // local copy: inside the semantics lambda a bare `selected` could resolve to the
++    // SemanticsPropertyReceiver extension instead of this parameter
++    val isSelected = selected
+     Row(
+         modifier = Modifier
+             .fillMaxWidth()
+             .minimumInteractiveComponentSize()
++            // selected state announced via semantics; icon below stays unlabeled to avoid a double reading
++            .semantics { this.selected = isSelected }
+             .clickable { onClick() }
+             .padding(horizontal = 16.dp, vertical = 12.dp),
+         horizontalArrangement = Arrangement.SpaceBetween,
+@@ -261,7 +267,7 @@ fun IosRadioRow(
+             contentAlignment = Alignment.Center
+         ) {
+             if (selected) {
+-                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(14.dp))
++                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+             }
+         }
+     }
+diff --git a/app/src/main/java/com/example/ui/theme/Type.kt b/app/src/main/java/com/example/ui/theme/Type.kt
+index 07b7211..a314400 100644
+--- a/app/src/main/java/com/example/ui/theme/Type.kt
++++ b/app/src/main/java/com/example/ui/theme/Type.kt
+@@ -8,6 +8,9 @@ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.sp
+ import com.example.R
+ 
++// shortcut: the bundled .ttf files are Regular-weight only (verified via fc-scan), so the
++// Medium/SemiBold/Bold entries resolve to the same file and rely on platform faux-bold;
++// upgrade path: add the real weight files from each font's official OFL release to res/font/.
+ val DisplayFontFamily = FontFamily(
+     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
+     Font(R.font.plus_jakarta_sans, FontWeight.Medium),
+diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
+index eb992e6..e187e01 100644
+--- a/app/src/main/res/xml/backup_rules.xml
++++ b/app/src/main/res/xml/backup_rules.xml
+@@ -1,7 +1,19 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <full-backup-content>
++    <!-- Encrypted SharedPreferences (ixzt_secure_prefs) - exclude all companion files -->
+     <exclude domain="sharedpref" path="ixzt_secure_prefs.xml" />
++    <exclude domain="sharedpref" path="ixzt_secure_prefs.xml.bck" />
++    <exclude domain="sharedpref" path="ixzt_secure_prefs.xml.keyset" />
++    <exclude domain="sharedpref" path="ixzt_secure_prefs.xml.keyset.bck" />
++    <!-- Encrypted SharedPreferences (ixzt_secure_accounts) - exclude all companion files -->
+     <exclude domain="sharedpref" path="ixzt_secure_accounts.xml" />
+-    <exclude domain="sharedpref" path="androidx.security.crypto.EncryptedSharedPreferences.xml" />
++    <exclude domain="sharedpref" path="ixzt_secure_accounts.xml.bck" />
++    <exclude domain="sharedpref" path="ixzt_secure_accounts.xml.keyset" />
++    <exclude domain="sharedpref" path="ixzt_secure_accounts.xml.keyset.bck" />
++    <!-- Legacy plain-text SharedPreferences -->
++    <exclude domain="sharedpref" path="ixzt_prefs.xml" />
++    <exclude domain="sharedpref" path="ixzt_saved_accounts.xml" />
++    <!-- Internal storage: vn_secure (voice/media), ixzt_custom_wallpaper.jpg (user wallpaper) -->
+     <exclude domain="file" path="vn_secure" />
++    <exclude domain="file" path="ixzt_custom_wallpaper.jpg" />
+ </full-backup-content>
+diff --git a/app/src/main/res/xml/network_security_config.xml b/app/src/main/res/xml/network_security_config.xml
+index 683208f..da8b43b 100644
+--- a/app/src/main/res/xml/network_security_config.xml
++++ b/app/src/main/res/xml/network_security_config.xml
+@@ -1,8 +1,28 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <network-security-config>
++    <!-- Base config: semua koneksi harus HTTPS, cleartext dilarang secara global -->
+     <base-config cleartextTrafficPermitted="false">
+         <trust-anchors>
+             <certificates src="system" />
+         </trust-anchors>
+     </base-config>
++
++    <!-- Domain-specific config untuk domain kunci iXZT -->
++    <domain-config cleartextTrafficPermitted="false">
++        <domain includeSubdomains="true">ixzt.app</domain>
++        <trust-anchors>
++            <certificates src="system" />
++        </trust-anchors>
++    </domain-config>
++
++    <!-- Firebase/Firestore/Auth/Storage/Cloud Functions domains -->
++    <domain-config cleartextTrafficPermitted="false">
++        <domain includeSubdomains="true">googleapis.com</domain>
++        <domain includeSubdomains="true">firebaseio.com</domain>
++        <domain includeSubdomains="true">firebase.com</domain>
++        <domain includeSubdomains="true">cloudfunctions.net</domain>
++        <trust-anchors>
++            <certificates src="system" />
++        </trust-anchors>
++    </domain-config>
+ </network-security-config>
+diff --git a/firebase.json b/firebase.json
+index 71ff073..c2ad726 100644
+--- a/firebase.json
++++ b/firebase.json
+@@ -7,6 +7,10 @@
+     },
+     "ui": {
+       "enabled": false
++    },
++    "storage": {
++      "host": "127.0.0.1",
++      "port": 9199
+     }
+   },
+   "firestore": [
+@@ -14,5 +18,8 @@
+       "database": "ai-studio-android-ixzt-ed82b6d6-d029-425b-a64c-785477b25ada",
+       "rules": "firestore.rules"
+     }
+-  ]
+-}
++  ],
++  "storage": {
++    "rules": "storage.rules"
++  }
++}
+\ No newline at end of file
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index d79698f..41cc4da 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -92,7 +92,10 @@ firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
+ firebase-appcheck-recaptcha = { group = "com.google.firebase", name = "firebase-appcheck-recaptcha" }
+ firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug" }
+ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
++firebase-functions = { group = "com.google.firebase", name = "firebase-functions" }
++firebase-storage = { group = "com.google.firebase", name = "firebase-storage" }
+ firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
++mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version = "17.3.0" }
+ androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+ androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+ googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
