@@ -29,6 +29,9 @@ jobs:
           git fetch -q https://github.com/IXZT-Corp/ixzt_project.git '+refs/pull/*/head:refs/remotes/pr/*'
           git checkout -q --detach 89b73fd67a358847a98d6d374a44fd3f06633d9c
           git apply --index "$RUNNER_TEMP"/ci/*.diff
+          git checkout -q refs/remotes/pr/9 -- app/google-services.example.json
+          git checkout -q refs/remotes/pr/15 -- app/src/release/java/com/example/core/AppCheckHelper.kt
+          git checkout -q refs/remotes/pr/3 -- app/src/main/java/com/example/core/FcmTokenSync.kt app/src/main/java/com/example/data/AuthManager.kt app/src/main/java/com/example/ui/viewmodel/ChatListViewModel.kt app/src/main/res/drawable/ic_notification.xml
           xargs -d '\n' git rm -q -- < "$RUNNER_TEMP/ci/remove.txt"
           TREE=$(git write-tree)
           echo "tree=$TREE"
@@ -60,8 +63,8 @@ jobs:
           keytool -genkeypair -keystore ci-release.jks -storepass "$CI_PW" -keypass "$CI_PW" -alias upload -keyalg RSA -keysize 2048 -validity 30 -dname "CN=CI,O=CI,C=ID"
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          elif [ ! -f app/google-services.json ] && [ -f app/google-services.example.json ]; then
-            cp app/google-services.example.json app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            git show 89b73fd67a358847a98d6d374a44fd3f06633d9c:app/google-services.json > app/google-services.json
           fi
 
       - name: Compile Kotlin
