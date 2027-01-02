@@ -33,14 +33,16 @@ jobs:
           git checkout -q refs/remotes/pr/15 -- app/src/release/java/com/example/core/AppCheckHelper.kt
           git checkout -q refs/remotes/pr/3 -- app/src/main/java/com/example/core/FcmTokenSync.kt app/src/main/java/com/example/data/AuthManager.kt app/src/main/java/com/example/ui/viewmodel/ChatListViewModel.kt app/src/main/res/drawable/ic_notification.xml
           xargs -d '\n' git rm -q -- < "$RUNNER_TEMP/ci/remove.txt"
+          if [ -f "$RUNNER_TEMP/ci/extra.sh" ]; then bash -eo pipefail "$RUNNER_TEMP/ci/extra.sh"; fi
           TREE=$(git write-tree)
           echo "tree=$TREE"
           test "$TREE" = "$(cat "$RUNNER_TEMP/ci/tree.txt")"
           PARENTS="-p HEAD"
           for n in $(cat "$RUNNER_TEMP/ci/parents.txt"); do PARENTS="$PARENTS -p refs/remotes/pr/$n"; done
           C=$(git commit-tree "$TREE" $PARENTS -F "$RUNNER_TEMP/ci/message.txt")
-          git checkout -q -B integration/all-fixes "$C"
-          git push -qf origin integration/all-fixes
+          OUT=$(cat "$RUNNER_TEMP/ci/out.txt" 2>/dev/null || echo integration/all-fixes)
+          git checkout -q -B "$OUT" "$C"
+          git push -qf origin "$OUT"
           echo "INTEGRATION_SHA=$C" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:

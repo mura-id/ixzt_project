@@ -1,7 +1,4 @@
-fix: integrasi PR + perbaikan review (view-once server-only, rate limit, debounce)
-
-Gabungan #4 #8 #11 #16 #26 #28 #29, stack #21-#25, rules upload chat,
-#7 dan #10 ditulis ulang, perbaikan compile main.
+feat: lapor bug beta (PR #27) di atas integration/all-fixes
 
 Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01DPs1x27LhJWEVnB2tizaMc
