@@ -40,6 +40,12 @@ def start(demo):
     extra = ["--ez", "demo", "true"] if demo else []
     adb("shell", "am", "start", "-W", "-n", PKG + "/com.example.MainActivity", *extra)
 
+def dismiss():
+    p = find(dump("last"), "Selesai")
+    if p:
+        adb("shell", "input", "tap", str(p[0]), str(p[1]))
+        time.sleep(4)
+
 def back(wait=3):
     adb("shell", "input", "keyevent", "4")
     time.sleep(wait)
@@ -56,6 +62,7 @@ time.sleep(35)
 shot("01-login")
 start(True)
 time.sleep(35)
+dismiss()
 shot("02-chats")
 dump("02-chats")
 if step("03-chat-room", "Dimas Pratama"):
@@ -79,6 +86,7 @@ pages = ["Akun & Keamanan", "Privasi & Ghost Mode", "Pengaturan Obrolan", "Studi
 for i, title in enumerate(pages, 12):
     start(True)
     time.sleep(12)
+    dismiss()
     p = find(dump("last"), "Settings")
     if p:
         adb("shell", "input", "tap", str(p[0]), str(p[1]))
