@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/com/example/core/IxztMessagingService.kt b/app/src/main/java/com/example/core/IxztMessagingService.kt
+index 6570d60..f30f2d2 100644
+--- a/app/src/main/java/com/example/core/IxztMessagingService.kt
++++ b/app/src/main/java/com/example/core/IxztMessagingService.kt
+@@ -86,7 +86,7 @@ class IxztMessagingService : FirebaseMessagingService() {
+             .build()
+ 
+         // No log statements here: title/body may contain message content
+-        NotificationManagerCompat.from(this).notify(chatId ?: "ixzt", notification)
++        NotificationManagerCompat.from(this).notify(chatId ?: "ixzt", 0, notification)
+     }
+ }
+ 
