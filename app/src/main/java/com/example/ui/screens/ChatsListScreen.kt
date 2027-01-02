@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.formatClockTime
+import com.example.core.SearchDebouncer
 import com.example.model.AppConfig
 import com.example.model.ChatRoom
 import com.example.model.ChatType
@@ -139,6 +141,9 @@ fun ChatsListScreen(
     val palette = LocalIxztPalette.current
     val strings = LocalIxztStrings.current
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedSearchQuery by remember { mutableStateOf("") }
+    val searchScope = rememberCoroutineScope()
+    val searchDebouncer = remember(Unit) { SearchDebouncer(searchScope) { debouncedSearchQuery = it } }
     var selectedFilter by remember { mutableStateOf("ALL") }
     var showNewChatSheet by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
@@ -165,6 +170,16 @@ fun ChatsListScreen(
 
     val pinnedIds = userPrivate?.pinnedChatIds ?: emptyList()
     val blockedIds = userPrivate?.blockedUserIds ?: emptyList()
+    val directory = (directoryState as? UiState.Success)?.data ?: emptyList()
+
+    // DIRECT rows show the real peer photo (same resolution ChatRoomScreen uses).
+    // shortcut: GROUP/CHANNEL stay on room emoji — ChatRoom has no photo field;
+    // upgrade path: add avatarPhotoBase64 to ChatRoom + upload in createGroupOrChannel
+    fun peerAvatarPhoto(room: ChatRoom): String =
+        if (room.chatType == ChatType.DIRECT.name) {
+            directory.firstOrNull { p -> p.userId != currentUserId && room.memberUids.contains(p.userId) }
+                ?.avatarPhotoBase64 ?: ""
+        } else ""
 
     Column(
         modifier = Modifier
@@ -187,7 +202,8 @@ fun ChatsListScreen(
                 Text(
                     text = strings.chatsTitle,
                     color = palette.textPrimary,
-                    style = MaterialTheme.typography.displayLarge
+                    style = MaterialTheme.typography.displayLarge,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -243,7 +259,10 @@ fun ChatsListScreen(
             Spacer(Modifier.width(8.dp))
             androidx.compose.foundation.text.BasicTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = { rawQuery ->
+                    searchQuery = rawQuery
+                    searchDebouncer.submit(rawQuery)
+                },
                 singleLine = true,
                 cursorBrush = SolidColor(palette.accent),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
@@ -381,7 +400,13 @@ fun ChatsListScreen(
                                     .background(palette.surface1),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(story.authorAvatarEmoji.ifBlank { "✨" }, fontSize = 24.sp)
+                                IxztAvatarView(
+                                    avatarPhotoBase64 = directory.firstOrNull { it.userId == story.authorUid }
+                                        ?.avatarPhotoBase64.orEmpty(),
+                                    avatarEmoji = story.authorAvatarEmoji.ifBlank { "✨" },
+                                    sizeDp = 50.dp,
+                                    fontSizeSp = 24.sp
+                                )
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -395,7 +420,6 @@ fun ChatsListScreen(
                 }
             }
 
-            val directory = (directoryState as? UiState.Success)?.data ?: emptyList()
             val myContacts = userPrivate?.contactUids ?: emptyList()
             val allRequests = (contactRequestsState as? UiState.Success)?.data ?: emptyList()
             val incomingPending = allRequests.filter { it.toUid == currentUserId && it.status == "PENDING" }
@@ -602,7 +626,7 @@ fun ChatsListScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(
                                         imageVector = if (lockedUnlocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                                        contentDescription = "Chat Terkunci",
+                                        contentDescription = null,
                                         tint = palette.accent
                                     )
                                     Column {
@@ -636,9 +660,9 @@ fun ChatsListScreen(
 
                         lockedMatch &&
                             folderMatch &&
-                            (searchQuery.isBlank() ||
-                                room.title.contains(searchQuery, ignoreCase = true) ||
-                                room.lastMessageText.contains(searchQuery, ignoreCase = true)) &&
+                            (debouncedSearchQuery.isBlank() ||
+                                room.title.contains(debouncedSearchQuery, ignoreCase = true) ||
+                                room.lastMessageText.contains(debouncedSearchQuery, ignoreCase = true)) &&
                             when (selectedFilter) {
                                 "UNREAD" -> hasUnread
                                 "GROUPS" -> room.chatType == ChatType.GROUP.name
@@ -685,7 +709,7 @@ fun ChatsListScreen(
                             contentType = { "pinned_chat" }
                         ) { room ->
                             val hasUnread = room.lastMessageSenderId.isNotBlank() && room.lastMessageSenderId != currentUserId
-                            ChatRoomRow(room, isPinned = true, hasUnread = hasUnread, onClick = { onSelectChat(room) }, onTogglePin = { onTogglePinChat(room.id) })
+                            ChatRoomRow(room, avatarPhoto = peerAvatarPhoto(room), isPinned = true, hasUnread = hasUnread, onClick = { onSelectChat(room) }, onTogglePin = { onTogglePinChat(room.id) })
                         }
                     }
 
@@ -695,7 +719,7 @@ fun ChatsListScreen(
                         contentType = { "chat" }
                     ) { room ->
                         val hasUnread = room.lastMessageSenderId.isNotBlank() && room.lastMessageSenderId != currentUserId
-                        ChatRoomRow(room, isPinned = false, hasUnread = hasUnread, onClick = { onSelectChat(room) }, onTogglePin = { onTogglePinChat(room.id) })
+                        ChatRoomRow(room, avatarPhoto = peerAvatarPhoto(room), isPinned = false, hasUnread = hasUnread, onClick = { onSelectChat(room) }, onTogglePin = { onTogglePinChat(room.id) })
                     }
                 }
             }
@@ -856,6 +880,7 @@ fun ChatsListScreen(
 @Composable
 private fun ChatRoomRow(
     room: ChatRoom,
+    avatarPhoto: String = "",
     isPinned: Boolean,
     hasUnread: Boolean,
     onClick: () -> Unit,
@@ -895,7 +920,12 @@ private fun ChatRoomRow(
                         .border(0.6.dp, palette.glassBorder, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(room.avatarEmoji.ifBlank { "💬" }, fontSize = 24.sp)
+                    IxztAvatarView(
+                        avatarPhotoBase64 = avatarPhoto,
+                        avatarEmoji = room.avatarEmoji.ifBlank { "💬" },
+                        sizeDp = 54.dp,
+                        fontSizeSp = 24.sp
+                    )
                 }
             }
 
@@ -1046,6 +1076,7 @@ private fun NewChatAndDirectoryDialog(
                         val active = mode == id
                         Box(
                             modifier = Modifier
+                                .semantics { selected = active }
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) palette.accent else palette.surface2)
                                 .clickable {
@@ -1100,7 +1131,7 @@ private fun NewChatAndDirectoryDialog(
                                     }
                                     Text("@${peer.username} • ${peer.xztId}", color = palette.accent, fontSize = 11.sp)
                                 }
-                                Icon(Icons.Rounded.PersonAdd, contentDescription = "Chat", tint = palette.accent)
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = "Mulai Chat", tint = palette.accent)
                             }
                         }
                     }

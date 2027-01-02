@@ -26,14 +26,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,8 +86,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.FcmTokenSync
 import com.example.core.SecureStorage
 import com.example.core.configureAppCheck
+import com.example.core.ensureNotificationChannel
 import com.example.core.rememberCachedBase64Bitmap
 import com.example.data.IxztAiService
 import com.example.data.IxztChatRepository
@@ -192,6 +199,13 @@ fun AppContent(
                 scope = scope
             )
         }
+    }
+
+    // FCM: create the notification channel once per launch and (re)sync this device's
+    // push token on login/logout/account switch; before login it stays local only.
+    LaunchedEffect(currentUser?.uid) {
+        ensureNotificationChannel(context)
+        FcmTokenSync.sync()
     }
 
     var showSplash by remember { mutableStateOf(true) }
@@ -320,6 +334,7 @@ private fun IxztMainShell(
     val storiesState by updatesVm.storiesState.collectAsStateWithLifecycle()
 
     val scheduledState by chatRoomVm.scheduledState.collectAsStateWithLifecycle()
+    val viewOnceMedia by chatRoomVm.viewOnceMedia.collectAsStateWithLifecycle()
     val messagesState by chatRoomVm.messagesState.collectAsStateWithLifecycle()
     val aiStreamingReply by chatRoomVm.aiStreamingReply.collectAsStateWithLifecycle()
     val translatedMessages by chatRoomVm.translatedMessages.collectAsStateWithLifecycle()
@@ -517,6 +532,12 @@ private fun IxztMainShell(
             val useTwoPane = maxWidth >= 840.dp
 
             Scaffold(
+                // Horizontal display-cutout only (landscape punch-hole/camera): portrait top
+                // cutouts are already handled by each component's statusBarsPadding, and a full
+                // safeDrawing root would double every existing navigationBarsPadding().
+                // shortcut: thresholds below stay hand-rolled (600/840dp = Material medium/
+                // expanded) — add material3-window-size-class only if more size classes are needed.
+                modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
                 containerColor = palette.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -681,6 +702,8 @@ private fun IxztMainShell(
                                     onPlayVn = { msg -> chatRoomVm.toggleVoiceNotePlayback(context, msg) },
                                     onCyclePlaybackSpeed = { chatRoomVm.cyclePlaybackSpeed() },
                                     onOpenViewOnce = { msg -> chatRoomVm.markViewOnceOpened(room.id, msg.id) },
+                                    viewOnceMedia = viewOnceMedia,
+                                    onViewOnceClosed = chatRoomVm::consumeViewOnceMedia,
                                     onScheduleMessage = { txt, mins -> chatRoomVm.scheduleMessage(room.id, txt, mins) },
                                     onCancelScheduled = { chatRoomVm.cancelScheduledMessage(it) },
                                     onUpdateDisappearTimer = { chatRoomVm.updateDisappearTimer(room.id, it) },
@@ -795,6 +818,7 @@ private fun IxztMainShell(
                                         auditLogsAdmin = auditLogsAdmin,
                                         announcements = announcements,
                                         onCheckUsername = { settingsVm.checkUsernameAvailability(it, userPrivate?.username.orEmpty()) },
+                                        onProfileScanned = { username -> chatListVm.resolveDeepLink("https://ixzt.app/u/@$username") },
                                         onResetUsernameCheck = { settingsVm.resetUsernameCheck() },
                                         onPinConfigured = {
                                             settingsVm.updateSettings(mapOf("chatLockPin" to "CONFIGURED"))
@@ -850,7 +874,7 @@ private fun IxztMainShell(
 
                             if (useTwoPane && selectedTab == IxztTab.CHATS) {
                                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    Box(modifier = Modifier.width(370.dp).fillMaxHeight()) {
+                                    Box(modifier = Modifier.width(370.dp).fillMaxHeight().navigationBarsPadding()) {
                                         RenderChatsList()
                                     }
                                     Box(
@@ -930,7 +954,9 @@ private fun IxztMainShell(
                                         ) {
                                             Box(
                                                 modifier = if (useRail) {
-                                                    Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth()
+                                                    // Rail mode hides the bottom bar: pad the gesture
+                                                    // nav so list/settings content is not covered
+                                                    Modifier.fillMaxHeight().widthIn(max = 720.dp).fillMaxWidth().navigationBarsPadding()
                                                 } else {
                                                     Modifier.fillMaxSize()
                                                 }

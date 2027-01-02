@@ -793,10 +793,10 @@ fun GoogleSignInButton(
         enabled = !isLoading,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.White,
-            contentColor = Color.Black,
-            disabledContainerColor = Color.White.copy(alpha = 0.7f),
-            disabledContentColor = Color.Black.copy(alpha = 0.6f)
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = Color.White,
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+            disabledContentColor = Color.White.copy(alpha = 0.8f)
         ),
         modifier = modifier
             .testTag("google_sign_in_button")
@@ -806,7 +806,7 @@ fun GoogleSignInButton(
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = Color.Black,
+                color = Color.White,
                 strokeWidth = 2.dp
             )
         } else {

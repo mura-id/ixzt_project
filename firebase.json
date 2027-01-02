@@ -7,12 +7,40 @@
     },
     "ui": {
       "enabled": false
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9199
     }
   },
   "firestore": [
     {
       "database": "ai-studio-android-ixzt-ed82b6d6-d029-425b-a64c-785477b25ada",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
-  ]
+  ],
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "hosting": {
+    "public": "hosting",
+    "ignore": [
+      "firebase.json"
+    ],
+    "headers": [
+      {
+        "source": "/.well-known/assetlinks.json",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    ]
+  },
+  "functions": {
+    "source": "functions"
+  }
 }

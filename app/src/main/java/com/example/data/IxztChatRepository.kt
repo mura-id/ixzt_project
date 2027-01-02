@@ -1,11 +1,14 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.PiiMasker
+import com.example.core.guessMediaContentType
 import com.example.core.handleFirestoreError
+import com.example.core.uploadMediaBytes
 import com.example.model.CallSession
 import com.example.model.ChatMessage
 import com.example.model.ChatRoom
@@ -20,10 +23,13 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.functions.functions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -31,6 +37,11 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+
+// Must match storage.rules isSafeMediaSize(25)
+private const val MAX_CHAT_MEDIA_BYTES = 25L * 1024 * 1024
+// Must match the window in firestore.rules (rate_limits)
+private const val RATE_WINDOW_MS = 60_000L
 
 class IxztChatRepository(
     private val db: FirebaseFirestore,
@@ -41,6 +52,51 @@ class IxztChatRepository(
             context.applicationContext.getString(R.string.firestore_database_id)
         )
     )
+
+    private val functions = Firebase.functions
+
+    @Volatile
+    private var rateWindowStartedAt = 0L
+
+    /**
+     * Creates a message together with its rate counter in one batch; firestore.rules rejects a
+     * message without it. Which of "count up" or "new window" is allowed depends on server time,
+     * so try the likely one first and fall back to the other. Device clock skew only costs a retry.
+     */
+    private suspend fun commitMessage(
+        uid: String,
+        msgRef: DocumentReference,
+        payload: Map<String, Any>,
+        viewOnceMedia: String
+    ) {
+        val rateRef = db.collection("rate_limits").document(uid)
+        suspend fun attempt(newWindow: Boolean) {
+            val batch = db.batch()
+            val rate = mutableMapOf<String, Any>(
+                "lastMessageId" to msgRef.id,
+                "lastWriteAt" to FieldValue.serverTimestamp(),
+                "count" to if (newWindow) 1L else FieldValue.increment(1)
+            )
+            if (newWindow) rate["windowStart"] = FieldValue.serverTimestamp()
+            batch.set(rateRef, rate, SetOptions.merge())
+            batch.set(msgRef, payload)
+            if (viewOnceMedia.isNotBlank()) {
+                batch.set(
+                    msgRef.collection("secret").document("media"),
+                    mapOf("mediaDataBase64" to viewOnceMedia)
+                )
+            }
+            batch.commit().await()
+            if (newWindow) rateWindowStartedAt = System.currentTimeMillis()
+        }
+        val newWindowFirst = System.currentTimeMillis() - rateWindowStartedAt >= RATE_WINDOW_MS
+        try {
+            attempt(newWindowFirst)
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            attempt(!newWindowFirst)
+        }
+    }
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
@@ -553,6 +609,40 @@ class IxztChatRepository(
             } else 0L
 
             val cleanText = text.take(4000)
+            // A view-once payload must fit in one Firestore document; never truncate it silently
+            if (viewOnce && (mediaDataBase64.isBlank() || mediaDataBase64.length > 395000)) {
+                return Result.failure(IllegalStateException("Media sekali lihat terlalu besar. Kirim tanpa opsi HD."))
+            }
+            // Media bytes go to Firebase Storage; Firestore keeps only the short download URL.
+            var storedMediaUrl = mediaUrl.take(1000)
+            var storedMediaB64 = mediaDataBase64.take(395000)
+            if (!viewOnce && storedMediaUrl.isBlank() && mediaDataBase64.isNotBlank()) {
+                val bytes = try {
+                    Base64.decode(mediaDataBase64, Base64.DEFAULT)
+                } catch (_: Exception) {
+                    return Result.failure(IllegalStateException("Data media tidak valid."))
+                }
+                if (bytes.isEmpty() || bytes.size > MAX_CHAT_MEDIA_BYTES) {
+                    return Result.failure(IllegalStateException("Ukuran media melebihi batas 25 MB."))
+                }
+                storedMediaUrl = try {
+                    uploadMediaBytes("chats/$chatId/$uid/${msgRef.id}/media", bytes, guessMediaContentType(mediaMimeOrExt))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // No URL/bytes logging: exception text can embed signed download URLs
+                    Log.w("IxztChatRepository", "Media upload failed (${e.javaClass.simpleName})")
+                    return Result.failure(IllegalStateException("Gagal mengunggah media. Periksa koneksi lalu coba lagi."))
+                }
+                storedMediaB64 = ""
+            }
+            // View-once payloads never go into the readable message document: they are kept in
+            // messages/{id}/secret/media, which only the getViewOnceMedia function can read.
+            val viewOnceMedia = if (viewOnce) storedMediaB64 else ""
+            if (viewOnce) {
+                storedMediaB64 = ""
+                storedMediaUrl = ""
+            }
             val payload = mapOf(
                 "chatId" to chatId,
                 "authorUid" to uid,
@@ -564,8 +654,8 @@ class IxztChatRepository(
                 "mediaTitle" to mediaTitle.take(200),
                 "mediaMimeOrExt" to mediaMimeOrExt.take(40),
                 "mediaSizeBytes" to mediaSizeBytes.coerceAtLeast(0L),
-                "mediaDataBase64" to mediaDataBase64.take(395000),
-                "mediaUrl" to mediaUrl.take(1000),
+                "mediaDataBase64" to storedMediaB64,
+                "mediaUrl" to storedMediaUrl,
                 "hdOriginal" to hdOriginal,
                 "viewOnce" to viewOnce,
                 "viewOnceOpened" to false,
@@ -591,7 +681,7 @@ class IxztChatRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            msgRef.set(payload).await()
+            commitMessage(uid, msgRef, payload, viewOnceMedia)
 
             val summary = when (messageType) {
                 MessageType.VOICE_NOTE -> "🎤 Voice Note (${voiceDurationSec}s)"
@@ -788,25 +878,25 @@ class IxztChatRepository(
         }
     }
 
-    suspend fun markViewOnceViewed(chatId: String, messageId: String): Result<Unit> {
-        val path = "chats/$chatId/messages/$messageId"
+    /** Asks the server for a view-once payload; the server hands it out exactly once. */
+    suspend fun openViewOnceMedia(chatId: String, messageId: String): Result<String> {
         return try {
-            val uid = requireUserId()
-            db.collection("chats").document(chatId).collection("messages").document(messageId)
-                .update(
-                    mapOf(
-                        "viewedByUids" to FieldValue.arrayUnion(uid),
-                        "viewOnceOpened" to true,
-                        "mediaDataBase64" to "",
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            Result.success(Unit)
+            requireUserId()
+            val result = functions.getHttpsCallable("getViewOnceMedia")
+                .call(mapOf("chatId" to chatId, "messageId" to messageId))
+                .await()
+            val data = result.getData() as? Map<*, *>
+            val media = data?.get("mediaDataBase64") as? String
+            if (data?.get("status") == "granted" && !media.isNullOrBlank()) {
+                Result.success(media)
+            } else {
+                Result.failure(IllegalStateException("Media sekali lihat sudah dibuka."))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
+            Log.w("IxztChatRepository", "View-once open failed (${e.javaClass.simpleName})")
+            Result.failure(IllegalStateException("Gagal membuka media sekali lihat."))
         }
     }
 
@@ -977,7 +1067,7 @@ class IxztChatRepository(
             val chatRef = db.collection("chats").document(chatId)
             db.runTransaction { tx ->
                 val snap = tx.get(chatRef)
-                require(snap.exists) { "Chat tidak ditemukan." }
+                require(snap.exists()) { "Chat tidak ditemukan." }
                 val memberUids = (snap.get("memberUids") as? List<*>)?.filterIsInstance<String>().orEmpty()
                 val adminUids = (snap.get("adminUids") as? List<*>)?.filterIsInstance<String>().orEmpty()
                 require(uid == snap.getString("ownerId").orEmpty()) {
@@ -1011,7 +1101,7 @@ class IxztChatRepository(
             val uid = requireUserId()
             val chatRef = db.collection("chats").document(chatId)
             val snap = chatRef.get().await()
-            require(snap.exists) { "Chat tidak ditemukan." }
+            require(snap.exists()) { "Chat tidak ditemukan." }
             require(snap.getString("ownerId").orEmpty() == uid) {
                 "Hanya pemilik chat yang dapat menghapus channel."
             }
@@ -1046,6 +1136,20 @@ class IxztChatRepository(
             throw e
         } catch (_: Exception) {
             null
+        }
+    }
+
+    suspend fun findChatById(chatId: String): ChatRoom? {
+        val clean = chatId.trim()
+        if (clean.isBlank() || clean.length > 128) return null
+        return try {
+            requireUserId()
+            db.collection("chats").document(clean).get().await()
+                .toObject(ChatRoom::class.java, ServerTimestampBehavior.ESTIMATE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // no document, or rules deny the get (not a member)
         }
     }
 

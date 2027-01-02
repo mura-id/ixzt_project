@@ -164,6 +164,7 @@ data class PublicProfile(
     val userId: String = "",
     val xztId: String = "",
     val username: String = "",
+    val phoneNumber: String = "",
     val displayName: String = "",
     val bio: String = "",
     val avatarEmoji: String = "⚡",
@@ -450,6 +451,7 @@ sealed interface UsernameCheckResult {
     data object Available : UsernameCheckResult
     data object Taken : UsernameCheckResult
     data object Invalid : UsernameCheckResult
+    data object NotLoggedIn : UsernameCheckResult
     data class NetworkError(val message: String) : UsernameCheckResult
 }
 

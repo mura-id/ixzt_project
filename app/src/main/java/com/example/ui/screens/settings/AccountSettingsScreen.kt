@@ -71,7 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
-import com.example.core.decodeBase64ToImageBitmap
+import com.example.core.rememberCachedBase64Bitmap
 import com.example.core.encodeProfileImageUri
 import com.example.data.SavedAccountStore
 import com.example.data.signOutUser
@@ -332,7 +332,7 @@ fun AccountSettingsScreen(
             }
         }
 
-        val bannerBmp = remember(bannerPhotoBase64) { decodeBase64ToImageBitmap(bannerPhotoBase64) }
+        val bannerBmp = rememberCachedBase64Bitmap(bannerPhotoBase64)
         val currentHandle = (userPrivate?.username ?: "").trim().lowercase()
         val isUsernameChanged = username.trim().lowercase() != currentHandle
         val canSaveProfile = displayName.isNotBlank() &&
@@ -503,6 +503,7 @@ fun AccountSettingsScreen(
                             UsernameCheckResult.Checking -> "Memeriksa ketersediaan @$username..."
                             UsernameCheckResult.Taken -> "✗ @$username sudah dipakai pengguna lain"
                             UsernameCheckResult.Invalid -> "✗ Gunakan 3–24 karakter (a-z, 0-9, ., _)"
+                            UsernameCheckResult.NotLoggedIn -> "⚠ Masuk akun dulu untuk mengubah username"
                             is UsernameCheckResult.NetworkError -> "⚠ ${usernameCheckResult.message}"
                             UsernameCheckResult.Idle -> "Link Anda: ixzt.app/u/@$username"
                         },
@@ -510,6 +511,7 @@ fun AccountSettingsScreen(
                             UsernameCheckResult.Available -> IosEmerald
                             UsernameCheckResult.Taken,
                             UsernameCheckResult.Invalid -> IosCrimson
+                            UsernameCheckResult.NotLoggedIn,
                             is UsernameCheckResult.NetworkError -> IosAmber
                             UsernameCheckResult.Checking,
                             UsernameCheckResult.Idle -> palette.textSecondary

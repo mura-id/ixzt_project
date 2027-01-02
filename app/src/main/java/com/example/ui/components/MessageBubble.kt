@@ -307,8 +307,10 @@ fun MessageBubbleRow(
                             when (MessageType.fromRaw(message.messageType)) {
                                 MessageType.IMAGE, MessageType.VIDEO -> {
                                     if (message.viewOnce) {
+                                        // The sender cannot re-open a view-once message
                                         val isOpened = message.viewOnceOpened ||
-                                            (message.authorUid != currentUserId && message.viewedByUids.contains(currentUserId))
+                                            message.authorUid == currentUserId ||
+                                            message.viewedByUids.contains(currentUserId)
                                         if (!isOpened) onOpenViewOnce(message)
                                     } else {
                                         onOpenImagePreview(message)
@@ -469,7 +471,7 @@ fun MessageBubbleRow(
                                     }
                                 }
                             } else {
-                                val bmp = rememberCachedBase64Bitmap(message.mediaDataBase64)
+                                val bmp = rememberCachedBase64Bitmap(message.mediaUrl.ifBlank { message.mediaDataBase64 })
                                 if (bmp != null) {
                                     Box {
                                         Image(
@@ -607,7 +609,7 @@ fun MessageBubbleRow(
                                     }
                                 }
                             } else {
-                                val bmp = rememberCachedBase64Bitmap(message.mediaDataBase64)
+                                val bmp = rememberCachedBase64Bitmap(message.mediaUrl.ifBlank { message.mediaDataBase64 })
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()

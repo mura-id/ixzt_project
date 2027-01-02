@@ -64,7 +64,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +100,7 @@ import com.example.ui.theme.IosEmerald
 import com.example.ui.theme.LocalIxztPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.rememberCoroutineScope
+import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun MessageContextMenuOverlay(
@@ -297,11 +296,12 @@ private fun ContextActionItem(
 @Composable
 fun ViewOnceAndMediaDialog(
     message: ChatMessage?,
+    mediaDataOverride: String? = null,
     onViewingViewOnceChange: (Boolean) -> Unit = {},
     onClose: () -> Unit
 ) {
     val msg = message ?: return
-    val bmp = rememberCachedBase64Bitmap(msg.mediaDataBase64)
+    val bmp = rememberCachedBase64Bitmap(mediaDataOverride ?: msg.mediaUrl.ifBlank { msg.mediaDataBase64 })
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -328,7 +328,11 @@ fun ViewOnceAndMediaDialog(
                     Icon(Icons.Rounded.Lock, contentDescription = null, tint = IosAmber, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (msg.viewOnce) "Media Terkunci (Sudah Dibuka)" else "Media tidak tersedia",
+                        text = when {
+                            msg.viewOnce && !msg.viewOnceOpened && mediaDataOverride == null -> "Membuka media sekali lihat..."
+                            msg.viewOnce -> "Media Terkunci (Sudah Dibuka)"
+                            else -> "Media tidak tersedia"
+                        },
                         color = Color.White
                     )
                 }
@@ -501,12 +505,12 @@ fun FaceTimeCallOverlay(
                         .testTag("call_speaker_button")
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (speakerOn) Color.White else Color.White.copy(alpha = 0.16f))
+                        .background(if (speakerOn) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.VolumeUp,
                         contentDescription = "Speaker",
-                        tint = if (speakerOn) Color.Black else Color.White
+                        tint = Color.White
                     )
                 }
                 IconButton(
@@ -515,12 +519,12 @@ fun FaceTimeCallOverlay(
                         .testTag("call_mute_button")
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (call.muted) Color.White else Color.White.copy(alpha = 0.16f))
+                        .background(if (call.muted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
                 ) {
                     Icon(
                         imageVector = if (call.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                         contentDescription = "Mute",
-                        tint = if (call.muted) Color.Black else Color.White
+                        tint = Color.White
                     )
                 }
                 IconButton(
@@ -529,12 +533,12 @@ fun FaceTimeCallOverlay(
                         .testTag("call_video_button")
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (!call.videoEnabled) Color.White else Color.White.copy(alpha = 0.16f))
+                        .background(if (!call.videoEnabled) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
                 ) {
                     Icon(
                         imageVector = if (call.videoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
                         contentDescription = "Video",
-                        tint = if (!call.videoEnabled) Color.Black else Color.White
+                        tint = Color.White
                     )
                 }
                 if (call.videoEnabled) {
@@ -679,7 +683,7 @@ fun ChatLockPinDialog(
                                             },
                                             onError = { msg -> errorMsg = msg },
                                             onFailed = { errorMsg = "Biometrik tidak dikenali, coba lagi" }
-                                        ),
+                                        )
                                         "DEL" -> if (entered.isNotEmpty()) entered = entered.dropLast(1)
                                         else -> {
                                             if (entered.length < 4) {
