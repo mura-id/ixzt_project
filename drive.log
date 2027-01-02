@@ -1,0 +1,19 @@
+CompletedProcess(args=['adb', 'install', '-g', '-r', 'app/build/outputs/apk/debug/app-debug.apk'], returncode=0, stdout=b'Performing Streamed Install\nSuccess\n', stderr=b'')
+shot 01-login
+shot 02-chats
+shot 03-chat-room
+shot 04-chat-menu
+shot 05-chat-baru
+shot 06-grup
+shot 07-channel
+shot 08-info-channel
+shot 09-panggilan
+shot 10-updates
+shot 11-pengaturan
+shot 12-akun-keamanan
+shot 13-privasi-ghost-mode
+shot 14-pengaturan-obrolan
+shot 15-studio-tampilan-ios-17
+shot 16-notifikasi-granular
+shot 17-penyimpanan-data
+shot 18-bahasa-aplikasi-daftar
