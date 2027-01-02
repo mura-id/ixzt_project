@@ -41,10 +41,13 @@ def start(demo):
     adb("shell", "am", "start", "-W", "-n", PKG + "/com.example.MainActivity", *extra)
 
 def dismiss():
-    p = find(dump("last"), "Selesai")
-    if p:
+    for _ in range(4):
+        x = dump("last")
+        p = find(x, "Wait") or find(x, "Selesai")
+        if not p:
+            return
         adb("shell", "input", "tap", str(p[0]), str(p[1]))
-        time.sleep(4)
+        time.sleep(5)
 
 def back(wait=3):
     adb("shell", "input", "keyevent", "4")
@@ -56,6 +59,8 @@ def step(name, key):
         return True
     return False
 
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+time.sleep(45)
 print(adb("install", "-g", "-r", "app/build/outputs/apk/debug/app-debug.apk"))
 start(False)
 time.sleep(35)
