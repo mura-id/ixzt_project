@@ -57,6 +57,13 @@ service firebase.storage {
                        (request.auth.uid == userId || isPermanentDev());
     }
 
+    // Bug report screenshots: private folder of the reporter; the issue carries the download URL
+    match /users/{userId}/bug_reports/{fileName} {
+      allow get, delete: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId && resource == null &&
+                       isSafeMediaSize(15) && request.resource.contentType == 'image/jpeg';
+    }
+
     // User personal exports (owner-only, no public read)
     match /users/{userId}/exports/{allPaths=**} {
       allow read, write: if isSignedIn() &&
@@ -65,10 +72,20 @@ service firebase.storage {
                        request.auth.uid == userId;
     }
 
-    // Chat media, voice notes, and safe document attachments
-    // Locked pending client-side upload implementation. No IDOR read.
-    match /chats/{chatId}/{allPaths=**} {
-      allow read, write: if false;
+    // Chat media, voice notes, and safe document attachments.
+    // Storage rules cannot read this project's named Firestore database, so chat
+    // membership is not checked here. Each uploader therefore owns a private folder:
+    // only they can create (never overwrite), read or delete objects in it. Other
+    // chat members receive the file through the download URL kept in the message
+    // document, which firestore.rules already limits to members.
+    match /chats/{chatId}/{userId}/{messageId}/{fileName} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       resource == null &&
+                       isSafeMediaSize(25) &&
+                       isAllowedChatAttachmentType();
+      allow delete: if isSignedIn() && request.auth.uid == userId;
     }
 
     // 24-hour iOS 17 Stories media

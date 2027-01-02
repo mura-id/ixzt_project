@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.core.formatRelativeDateLabel
+import com.example.core.SearchDebouncer
 import com.example.model.AppConfig
 import com.example.model.BubbleStyle
 import com.example.model.ChatMessage
@@ -179,6 +181,8 @@ fun ChatRoomScreen(
     onPlayVn: (ChatMessage) -> Unit,
     onCyclePlaybackSpeed: () -> Unit,
     onOpenViewOnce: (ChatMessage) -> Unit,
+    viewOnceMedia: Map<String, String> = emptyMap(),
+    onViewOnceClosed: (String) -> Unit = {},
     onScheduleMessage: (String, Int) -> Unit,
     onCancelScheduled: (String) -> Unit,
     onUpdateDisappearTimer: (Long) -> Unit,
@@ -208,6 +212,8 @@ fun ChatRoomScreen(
     var showMiniGames by remember(chat.id) { mutableStateOf(false) }
     var showInChatSearch by remember(chat.id) { mutableStateOf(false) }
     var inChatQuery by remember(chat.id) { mutableStateOf("") }
+    var debouncedInChatQuery by remember(chat.id) { mutableStateOf("") }
+    val inChatSearchDebouncer = remember(chat.id) { SearchDebouncer(scope) { debouncedInChatQuery = it } }
     var searchCursor by remember { mutableIntStateOf(0) }
     var showRoomMenu by remember { mutableStateOf(false) }
     var showRoomInfoDialog by remember { mutableStateOf(false) }
@@ -258,18 +264,18 @@ fun ChatRoomScreen(
     }
 
     val pinnedMessages = remember(visibleMessages) { visibleMessages.filter { it.pinned } }
-    val searchMatches = remember(visibleMessages, inChatQuery) {
-        if (inChatQuery.isBlank()) emptyList()
+    val searchMatches = remember(visibleMessages, debouncedInChatQuery) {
+        if (debouncedInChatQuery.isBlank()) emptyList()
         else visibleMessages.mapIndexedNotNull { idx, msg ->
-            if (msg.text.contains(inChatQuery, ignoreCase = true) ||
-                msg.mediaTitle.contains(inChatQuery, ignoreCase = true)
+            if (msg.text.contains(debouncedInChatQuery, ignoreCase = true) ||
+                msg.mediaTitle.contains(debouncedInChatQuery, ignoreCase = true)
             ) idx else null
         }
     }
 
     val lastVisibleMsgId = visibleMessages.lastOrNull()?.id
     LaunchedEffect(lastVisibleMsgId, aiStreamingReply) {
-        if (visibleMessages.isNotEmpty() && inChatQuery.isBlank()) {
+        if (visibleMessages.isNotEmpty() && inChatQuery.isBlank() && debouncedInChatQuery.isBlank()) {
             listState.animateScrollToItem(visibleMessages.lastIndex)
         }
     }
@@ -362,7 +368,7 @@ fun ChatRoomScreen(
                             fontSize = 15.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f, fill = false).semantics { heading() }
                         )
                         IxztVerifiedAndRoleBadges(
                             verified = chat.verified || peerProfile?.verified == true,
@@ -395,7 +401,7 @@ fun ChatRoomScreen(
                 val canCall = chat.chatType == ChatType.DIRECT.name || chat.chatType == ChatType.GROUP.name
                 if (canCall && (appConfig.voiceCallEnabled || isDev)) {
                     IconButton(onClick = { onStartCall("VOICE") }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                        Icon(Icons.Rounded.Call, contentDescription = "Voice Call", tint = palette.accent, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Call, contentDescription = "Panggil Suara", tint = palette.accent, modifier = Modifier.size(20.dp))
                     }
                 }
                 if (canCall && (appConfig.videoCallEnabled || isDev)) {
@@ -406,7 +412,7 @@ fun ChatRoomScreen(
                         },
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Rounded.Videocam, contentDescription = "Video Call", tint = palette.accent, modifier = Modifier.size(21.dp))
+                        Icon(Icons.Rounded.Videocam, contentDescription = "Panggil Video", tint = palette.accent, modifier = Modifier.size(21.dp))
                     }
                 }
                 if (isChannel) {
@@ -481,7 +487,7 @@ fun ChatRoomScreen(
                 ) {
                     OutlinedTextField(
                         value = inChatQuery,
-                        onValueChange = { inChatQuery = it; searchCursor = 0 },
+                        onValueChange = { inChatQuery = it; searchCursor = 0; inChatSearchDebouncer.submit(it) },
                         singleLine = true,
                         placeholder = { Text("Cari kata kunci di chat ini...", fontSize = 12.sp) },
                         modifier = Modifier.weight(1f)
@@ -532,7 +538,7 @@ fun ChatRoomScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = IosAmber, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = IosAmber, modifier = Modifier.size(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Pesan Disematkan (${pinnedMessages.size}/5)", color = IosAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(activePin.text.ifBlank { activePin.mediaTitle }, color = palette.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -753,8 +759,12 @@ fun ChatRoomScreen(
 
     ViewOnceAndMediaDialog(
         message = previewMediaTarget,
+        mediaDataOverride = previewMediaTarget?.let { viewOnceMedia[it.id] },
         onViewingViewOnceChange = onViewingViewOnceChange,
-        onClose = { previewMediaTarget = null }
+        onClose = {
+            previewMediaTarget?.let { onViewOnceClosed(it.id) }
+            previewMediaTarget = null
+        }
     )
 
     if (showTimerDialog) {

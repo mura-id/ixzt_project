@@ -18,3 +18,6 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+
+# Firebase config: supplied locally or injected by CI, see docs/FIREBASE_SETUP.md
+app/google-services.json

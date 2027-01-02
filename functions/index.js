@@ -1,6 +1,12 @@
 const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onDocumentCreated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { notifyNewMessage } = require("./push");
+const { processDueScheduled } = require("./scheduler");
+const { consumeViewOnce } = require("./viewOnce");
 
 admin.initializeApp();
 
@@ -78,6 +84,8 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
   // 1. Delete user subcollections and primary private/public docs
   const userRef = db.collection("users").doc(uid);
   await db.recursiveDelete(userRef);
+  await db.collection("rate_limits").doc(uid).delete().catch(() => {});
+  await db.collection("story_limits").doc(uid).delete().catch(() => {});
   await db.collection("public_directory").doc(uid).delete().catch(() => {});
 
   // 2. Release atomic @username locks owned by this user
@@ -121,6 +129,10 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
     }
   }
 
+  // Bug reports contain uid + device metadata
+  const bugSnap = await db.collection("bug_reports").where("uid", "==", uid).get();
+  await batchDelete(bugSnap.docs);
+
   // 7. Purge Storage media prefixes owned by user
   try {
     const bucket = admin.storage().bucket();
@@ -130,3 +142,33 @@ exports.cascadeDeleteUserData = functions.auth.user().onDelete(async (user) => {
     console.warn("Storage cleanup skipped or bucket unavailable:", err && err.message ? err.message : "unknown");
   }
 });
+
+const isValidId = (id) => typeof id === "string" && /^[a-zA-Z0-9_\-]{1,128}$/.test(id);
+
+exports.getViewOnceMedia = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Pengguna harus masuk terlebih dahulu.");
+  }
+  const { chatId, messageId } = request.data || {};
+  if (!isValidId(chatId) || !isValidId(messageId)) {
+    throw new HttpsError("invalid-argument", "chatId atau messageId tidak valid.");
+  }
+  return consumeViewOnce(getNamedDb(), request.auth.uid, chatId, messageId);
+});
+
+// Deleting a message also removes its server-only view-once payload
+exports.purgeViewOnceSecret = onDocumentDeleted(
+  { document: "chats/{chatId}/messages/{messageId}", database: DATABASE_ID },
+  (event) => event.data.ref.collection("secret").doc("media").delete()
+);
+
+exports.pushNewMessage = onDocumentCreated(
+  { document: "chats/{chatId}/messages/{messageId}", database: DATABASE_ID },
+  (event) => notifyNewMessage(getNamedDb(), admin.messaging(), event.params.chatId, event.data.data())
+);
+
+exports.sendScheduledMessages = onSchedule("every 1 minutes", async () => {
+  await processDueScheduled(getNamedDb());
+});
+
+Object.assign(exports, require("./bugReport"));

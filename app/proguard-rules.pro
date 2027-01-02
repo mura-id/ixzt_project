@@ -18,3 +18,6 @@
     public static int d(...);
     public static int i(...);
 }
+
+# Readable crash stack traces
+-keepattributes SourceFile,LineNumberTable

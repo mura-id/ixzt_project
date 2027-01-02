@@ -105,6 +105,10 @@ class ChatRoomViewModel(
     private val _activeLiveLocationMessageId = MutableStateFlow<String?>(null)
     val activeLiveLocationMessageId: StateFlow<String?> = _activeLiveLocationMessageId.asStateFlow()
 
+    // Decrypted view-once payloads live only in memory while the viewer is open
+    private val _viewOnceMedia = MutableStateFlow<Map<String, String>>(emptyMap())
+    val viewOnceMedia: StateFlow<Map<String, String>> = _viewOnceMedia.asStateFlow()
+
     private var vnRecorder: VoiceNoteRecorder? = null
     private var vnPlayer: VoiceNotePlayer? = null
     private var recordingTickerJob: Job? = null
@@ -724,7 +728,7 @@ class ChatRoomViewModel(
                 voiceDurationSec = duration,
                 voiceWaveform = wave,
                 disappearTimerSeconds = chat.disappearTimerSeconds
-            )
+            ).onFailure { coordinator.showError(it.localizedMessage) }
         }
     }
 
@@ -739,7 +743,7 @@ class ChatRoomViewModel(
         _playingMessageId.value = msg.id
         val speed = _playbackSpeed.value
         coordinator.setIslandEvent(DynamicIslandEvent.PlayingVoiceNote(msg.senderName, speed))
-        vnPlayer?.playBase64(msg.mediaDataBase64, speed) {
+        vnPlayer?.playBase64(msg.mediaUrl.ifBlank { msg.mediaDataBase64 }, speed) {
             _playingMessageId.value = null
             if (coordinator.dynamicIsland.value is DynamicIslandEvent.PlayingVoiceNote) {
                 coordinator.setIslandEvent(DynamicIslandEvent.Idle)
@@ -813,7 +817,15 @@ class ChatRoomViewModel(
     }
 
     fun markViewOnceOpened(chatId: String, messageId: String) {
-        viewModelScope.launch { chatRepo.markViewOnceViewed(chatId, messageId) }
+        viewModelScope.launch {
+            chatRepo.openViewOnceMedia(chatId, messageId)
+                .onSuccess { media -> _viewOnceMedia.value = _viewOnceMedia.value + (messageId to media) }
+                .onFailure { e -> coordinator.showToast(e.message ?: "Gagal membuka media sekali lihat.") }
+        }
+    }
+
+    fun consumeViewOnceMedia(messageId: String) {
+        _viewOnceMedia.value = _viewOnceMedia.value - messageId
     }
 
     fun translateMessageWithAi(msg: ChatMessage) {

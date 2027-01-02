@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Report
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
@@ -52,7 +53,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -94,6 +94,7 @@ import com.example.model.UiState
 import com.example.model.UserPrivate
 import com.example.model.UsernameCheckResult
 import com.example.model.VerifiedBadgeType
+import com.example.ui.components.BugReportDialog
 import com.example.ui.components.IxztAvatarView
 import com.example.ui.components.IxztVerifiedAndRoleBadges
 import com.example.ui.components.XztQrCodeCard
@@ -107,6 +108,7 @@ import com.example.ui.screens.settings.DeveloperStudioScreen
 import com.example.ui.screens.settings.IosGroupedSection
 import com.example.ui.screens.settings.IosHairlineDivider
 import com.example.ui.screens.settings.IosNavRow
+import com.example.ui.screens.QRScannerScreen
 import com.example.ui.screens.settings.LanguageListsSettingsScreen
 import com.example.ui.screens.settings.NotificationsSettingsScreen
 import com.example.ui.screens.settings.PrivacySettingsScreen
@@ -128,6 +130,7 @@ fun SettingsScreen(
     vaultState: UiState<List<DeletedVaultItem>>,
     chats: List<ChatRoom>,
     usernameCheckResult: UsernameCheckResult = UsernameCheckResult.Idle,
+    onProfileScanned: (String) -> Unit = {},
     isPermanentDeveloper: Boolean = false,
     appConfig: AppConfig = AppConfig(),
     allUsersAdmin: List<UserPrivate> = emptyList(),
@@ -147,7 +150,6 @@ fun SettingsScreen(
     onUnblockUser: (String) -> Unit,
     onAccountSwitched: () -> Unit,
     onDeleteAccount: (() -> Unit) -> Unit,
-    onSubmitFeedback: (String) -> Unit = {},
     onDevToggleModeActive: (Boolean) -> Unit = {},
     onDevVerifyUser: (String, Boolean, VerifiedBadgeType) -> Unit = { _, _, _ -> },
     onDevMassVerify: (List<String>, VerifiedBadgeType) -> Unit = { _, _ -> },
@@ -187,6 +189,7 @@ fun SettingsScreen(
     var activeCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     var openProfileEditorDirectly by remember { mutableStateOf(false) }
     var showQrModal by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
     var showAccountSwitcher by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showSettingsSearch by remember { mutableStateOf(false) }
@@ -521,7 +524,21 @@ fun SettingsScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.QrCode2,
-                                                contentDescription = "QR Code",
+                                                contentDescription = "Lihat QR Code Profil",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { showQrScanner = true },
+                                            modifier = Modifier
+                                                .testTag("settings_qr_scan_button")
+                                                .minimumInteractiveComponentSize()
+                                                .size(38.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.QrCodeScanner,
+                                                contentDescription = "Pindai QR Code",
                                                 tint = palette.textSecondary,
                                                 modifier = Modifier.size(21.dp)
                                             )
@@ -779,6 +796,16 @@ fun SettingsScreen(
         )
     }
 
+    if (showQrScanner) {
+        QRScannerScreen(
+            onProfileScanned = { username ->
+                showQrScanner = false
+                onProfileScanned(username)
+            },
+            onDismiss = { showQrScanner = false }
+        )
+    }
+
     if (showAccountSwitcher) {
         AlertDialog(
             onDismissRequest = { showAccountSwitcher = false },
@@ -836,34 +863,10 @@ fun SettingsScreen(
     }
 
     if (showFeedbackDialog) {
-        var feedbackText by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showFeedbackDialog = false },
-            containerColor = palette.surface1,
-            title = { Text("Kirim Laporan / Masukan", color = palette.textPrimary) },
-            text = {
-                OutlinedTextField(
-                    value = feedbackText,
-                    onValueChange = { feedbackText = it },
-                    label = { Text("Tulis kendala bug atau saran fitur...") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (feedbackText.isNotBlank()) {
-                            onSubmitFeedback(feedbackText)
-                            showFeedbackDialog = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
-                ) { Text("Kirim") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFeedbackDialog = false }) { Text("Batal") }
-            }
+        BugReportDialog(
+            uid = userPrivate?.userId ?: "",
+            onDismiss = { showFeedbackDialog = false },
+            onToast = onToast,
         )
     }
 }

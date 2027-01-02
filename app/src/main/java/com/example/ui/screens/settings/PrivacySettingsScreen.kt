@@ -36,6 +36,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,8 +88,9 @@ fun PrivacySettingsScreen(
     var showVaultDialog by remember { mutableStateOf(false) }
     var showBlockedDialog by remember { mutableStateOf(false) }
     var showPermissionManager by remember { mutableStateOf(false) }
-    val hasPinConfigured = remember(userPrivate?.userId, userPrivate?.chatLockPin, showPinDialog) {
-        SecureStorage.hasPinConfigured(context, userPrivate?.userId.orEmpty()) ||
+    var hasPinConfigured by remember { mutableStateOf(false) }
+    LaunchedEffect(userPrivate?.userId, userPrivate?.chatLockPin, showPinDialog) {
+        hasPinConfigured = SecureStorage.hasPinConfigured(context, userPrivate?.userId.orEmpty()) ||
             userPrivate?.chatLockPin == "CONFIGURED"
     }
 
