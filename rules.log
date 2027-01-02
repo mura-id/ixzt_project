@@ -1,0 +1,83 @@
+147:# Subtest: a due scheduled message is sent exactly once; non-members are marked FAILED
+148:ok 17 - a due scheduled message is sent exactly once; non-members are marked FAILED
+----- tail -----
+# false for 'create' @ L7, evaluation error at L593:28 for 'create' @ L593, false for 'update' @ L7, false for 'update' @ L7
+# [2027-01-02T06:17:58.549Z]  @firebase/firestore: Firestore (12.19.0): GrpcConnection RPC 'Write' stream 0x844a74cc error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'update' @ L7, evaluation error at L563:26 for 'update' @ L563, false for 'update' @ L7, false for 'update' @ L563
+# [2027-01-02T06:17:58.578Z]  @firebase/firestore: Firestore (12.19.0): GrpcConnection RPC 'Write' stream 0x844a74cd error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'update' @ L7, evaluation error at L563:26 for 'update' @ L563, false for 'update' @ L7, false for 'update' @ L563
+# Subtest: view-once secret is write-once and unreadable by every client
+ok 11 - view-once secret is write-once and unreadable by every client
+  ---
+  duration_ms: 194.64734
+  ...
+# Subtest: getViewOnceMedia logic hands the payload out exactly once
+ok 12 - getViewOnceMedia logic hands the payload out exactly once
+  ---
+  duration_ms: 3038.700906
+  ...
+# [2027-01-02T06:18:01.668Z]  @firebase/firestore: Firestore (12.19.0): GrpcConnection RPC 'Write' stream 0x844a74cf error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L7, evaluation error at L636:32 for 'create' @ L636, false for 'update' @ L7, evaluation error at L636:32 for 'update' @ L636, false for 'create' @ L7, evaluation error at L649:24 for 'create' @ L649, false for 'update' @ L7, evaluation error at L675:24 for 'update' @ L675, false for 'create' @ L7, false for 'create' @ L649, false for 'update' @ L7, false for 'update' @ L636
+# Subtest: stories are limited to one per 3 seconds
+ok 13 - stories are limited to one per 3 seconds
+  ---
+  duration_ms: 50.945875
+  ...
+# Subtest: chat media: only the owner of the folder can upload and read, never overwrite
+ok 14 - chat media: only the owner of the folder can upload and read, never overwrite
+  ---
+  duration_ms: 151.155643
+  ...
+# [2027-01-02T06:18:01.851Z]  @firebase/firestore: Firestore (12.19.0): GrpcConnection RPC 'Write' stream 0x844a74d0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L7, evaluation error at L837:32 for 'create' @ L837, false for 'update' @ L7, evaluation error at L837:32 for 'update' @ L837, false for 'create' @ L7, false for 'create' @ L837
+# [2027-01-02T06:18:01.883Z]  @firebase/firestore: Firestore (12.19.0): GrpcConnection RPC 'Write' stream 0x844a74d3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'delete' @ L7, evaluation error at L840:24 for 'delete' @ L840, false for 'delete' @ L7, false for 'delete' @ L840
+# Subtest: FCM tokens can only be bound to the caller and are never readable
+ok 15 - FCM tokens can only be bound to the caller and are never readable
+  ---
+  duration_ms: 64.354337
+  ...
+# Subtest: push goes to other chat members only, hides view-once text and prunes dead tokens
+ok 16 - push goes to other chat members only, hides view-once text and prunes dead tokens
+  ---
+  duration_ms: 46.07173
+  ...
+# Subtest: a due scheduled message is sent exactly once; non-members are marked FAILED
+ok 17 - a due scheduled message is sent exactly once; non-members are marked FAILED
+  ---
+  duration_ms: 2946.091159
+  ...
+# [2027-01-02T06:18:04.942Z]  @firebase/firestore: Firestore (12.19.0): GrpcConnection RPC 'Write' stream 0x844a74d6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+# false for 'create' @ L7, false for 'create' @ L814, false for 'update' @ L7, false for 'update' @ L814
+# Subtest: bug reports are readable only by their author and written only by the server
+ok 18 - bug reports are readable only by their author and written only by the server
+  ---
+  duration_ms: 65.281637
+  ...
+# Subtest: bug report screenshots: owner-only JPEG upload
+ok 19 - bug report screenshots: owner-only JPEG upload
+  ---
+  duration_ms: 41.508562
+  ...
+# (node:3437) MetadataLookupWarning: received unexpected error = Request failed with status code 401 code = UNKNOWN
+# Subtest: reportBug accepts a report once, deduplicates per account and rate limits
+ok 20 - reportBug accepts a report once, deduplicates per account and rate limits
+  ---
+  duration_ms: 374.824844
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11819.299307
+[32m[1m✔ [22m[39m Script exited successfully (code 0)
+[36m[1mi  emulators:[22m[39m Shutting down emulators.
+[36m[1mi  firestore:[22m[39m Stopping Firestore Emulator
+[36m[1mi  storage:[22m[39m Stopping Storage Emulator
+[36m[1mi  hub:[22m[39m Stopping emulator hub
+[36m[1mi  logging:[22m[39m Stopping Logging Emulator
+[33m[1m⚠  emulators:[22m[39m firebase-tools will drop support for Java version < 25 soon in firebase-tools@16. Please install a JDK at version 25 or above to get a compatible runtime.

@@ -1,0 +1,71 @@
+----- tail -----
+Downloading https://services.gradle.org/distributions/gradle-9.3.1-bin.zip
+.............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 9.3.1!
+
+Here are the highlights of this release:
+ - Test reporting improvements
+ - Error and warning improvements
+ - Build authoring improvements
+
+For more details see https://docs.gradle.org/9.3.1/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+Calculating task graph as no cached configuration is available for tasks: :app:compileDebugKotlin
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:processDebugGoogleServices
+> Task :app:generateDebugResources
+> Task :app:generateDebugBuildConfig
+> Task :app:packageDebugResources
+> Task :app:processDebugNavigationResources
+> Task :app:parseDebugLocalResources
+> Task :app:generateDebugRFile
+> Task :app:kspDebugKotlin
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/FcmTokenSync.kt:34:41 'val token: Task<String!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/IxztMessagingService.kt:38:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:608:33 'class MasterKey : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:608:43 'constructor(p0: Context): MasterKey.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:609:35 'class MasterKey : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:609:45 'enum class KeyScheme : Enum<MasterKey.KeyScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:611:33 'class EncryptedFile : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:611:47 'constructor(p0: Context, p1: File, p2: MasterKey, p3: EncryptedFile.FileEncryptionScheme): EncryptedFile.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:615:21 'class EncryptedFile : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/MediaAndAudioHelper.kt:615:35 'enum class FileEncryptionScheme : Enum<EncryptedFile.FileEncryptionScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:40:46 'class MasterKey : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:41:9 'class MasterKey : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:41:19 'constructor(p0: Context): MasterKey.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:42:27 'class MasterKey : Any' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:42:37 'enum class KeyScheme : Enum<MasterKey.KeyScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:48:13 'class EncryptedSharedPreferences : Any, SharedPreferences' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:52:17 'class EncryptedSharedPreferences : Any, SharedPreferences' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:52:44 'enum class PrefKeyEncryptionScheme : Enum<EncryptedSharedPreferences.PrefKeyEncryptionScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:53:17 'class EncryptedSharedPreferences : Any, SharedPreferences' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:53:44 'enum class PrefValueEncryptionScheme : Enum<EncryptedSharedPreferences.PrefValueEncryptionScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:57:13 'class EncryptedSharedPreferences : Any, SharedPreferences' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:61:17 'class EncryptedSharedPreferences : Any, SharedPreferences' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:61:44 'enum class PrefKeyEncryptionScheme : Enum<EncryptedSharedPreferences.PrefKeyEncryptionScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:62:17 'class EncryptedSharedPreferences : Any, SharedPreferences' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/core/SecureStorage.kt:62:44 'enum class PrefValueEncryptionScheme : Enum<EncryptedSharedPreferences.PrefValueEncryptionScheme!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/components/ChatContextMenuAndViewers.kt:511:53 'val Icons.Rounded.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.VolumeUp.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/components/DynamicIslandPill.kt:323:80 'val Icons.Rounded.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.VolumeUp.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/components/DynamicIslandPill.kt:323:108 'val Icons.Rounded.VolumeOff: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.VolumeOff.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/CallsScreen.kt:215:55 Condition is always 'true'.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/CallsScreen.kt:248:71 'val Icons.Rounded.CallMissed: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.CallMissed.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/CallsScreen.kt:249:73 'val Icons.Rounded.CallMade: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.CallMade.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/CallsScreen.kt:250:67 'val Icons.Rounded.CallReceived: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.CallReceived.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/CallsScreen.kt:265:47 Condition is always 'true'.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/QRScannerScreen.kt:328:10 'fun setTargetResolution(p0: Size): ImageAnalysis.Builder' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/settings/ChatsSettingsScreen.kt:98:46 'val Icons.Rounded.KeyboardReturn: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.KeyboardReturn.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/settings/DeveloperStudioSections.kt:465:38 'val Icons.Rounded.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.Logout.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/screens/settings/NotificationsSettingsScreen.kt:56:46 'val Icons.Rounded.VolumeUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Rounded.VolumeUp.
+w: file:///home/runner/work/ixzt_project/ixzt_project/app/src/main/java/com/example/ui/viewmodel/SettingsViewModel.kt:138:64 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/compile-1798870472195.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/ixzt_project/ixzt_project/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 56s
+9 actionable tasks: 9 executed
+Configuration cache entry stored.

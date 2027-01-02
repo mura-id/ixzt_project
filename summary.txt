@@ -1,0 +1,11 @@
+apply=success
+compile=success
+unit=failure
+assembleDebug=failure
+assembleRelease=failure
+functions=success
+firestoreRules=success
+emulator=skipped
+
+sha=6d06c5bbb7c5024bd6efa4abb308fc0fc153990e
+integration=adcd3f230ded3219b1e5903230dad0c08109ce70

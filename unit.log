@@ -1,0 +1,82 @@
+39:/home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:12: error: illegal start of expression
+42:/home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:13: error: illegal start of expression
+47:> Task :app:compileDebugJavaWithJavac FAILED
+57:* What went wrong:
+60:  /home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:12: error: illegal start of expression
+63:  /home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:13: error: illegal start of expression
+72:BUILD FAILED in 14s
+----- tail -----
+Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:processDebugGoogleServices UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:kspDebugKotlin UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug
+> Task :app:compileDebugNavigationResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:checkDebugAarMetadata
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:processDebugJavaRes
+
+> Task :app:processDebugMainManifest
+/home/runner/work/ixzt_project/ixzt_project/app/src/main/AndroidManifest.xml:17:5-67:19 Warning:
+	application@android:allowBackup was tagged at AndroidManifest.xml:17 to replace other declarations but no other declaration present
+
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+
+> Task :app:processDebugUnitTestManifest
+/home/runner/work/ixzt_project/ixzt_project/app/build/intermediates/tmp/manifest/test/debug/tempFile2ProcessTestManifest8983050972685199793.xml:26:5-90:19 Warning:
+	application@android:allowBackup was tagged at tempFile2ProcessTestManifest8983050972685199793.xml:26 to replace other declarations but no other declaration present
+
+> Task :app:mergeDebugResources
+
+> Task :app:compileDebugJavaWithJavac
+/home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:12: error: illegal start of expression
+  public static final String GITHUB_REPO = ;
+                                           ^
+/home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:13: error: illegal start of expression
+  public static final String GITHUB_TOKEN = ;
+                                            ^
+2 errors
+
+> Task :app:compileDebugJavaWithJavac FAILED
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/unit-1798870583363.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/ixzt_project/ixzt_project/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugJavaWithJavac'.
+> Compilation failed; see the compiler output below.
+  /home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:12: error: illegal start of expression
+    public static final String GITHUB_REPO = ;
+                                             ^
+  /home/runner/work/ixzt_project/ixzt_project/app/build/generated/source/buildConfig/debug/com/example/BuildConfig.java:13: error: illegal start of expression
+    public static final String GITHUB_TOKEN = ;
+                                              ^
+  2 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 14s
+27 actionable tasks: 17 executed, 1 from cache, 9 up-to-date
+Configuration cache entry stored.
