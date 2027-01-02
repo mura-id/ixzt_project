@@ -1,0 +1,77 @@
+diff --git a/app/src/main/java/com/example/ui/components/ChatContextMenuAndViewers.kt b/app/src/main/java/com/example/ui/components/ChatContextMenuAndViewers.kt
+index c48a2f5..1af0c67 100644
+--- a/app/src/main/java/com/example/ui/components/ChatContextMenuAndViewers.kt
++++ b/app/src/main/java/com/example/ui/components/ChatContextMenuAndViewers.kt
+@@ -505,12 +505,12 @@ fun FaceTimeCallOverlay(
+                         .testTag("call_speaker_button")
+                         .size(48.dp)
+                         .clip(CircleShape)
+-                        .background(if (speakerOn) Color.White else Color.White.copy(alpha = 0.16f))
++                        .background(if (speakerOn) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
+                 ) {
+                     Icon(
+                         imageVector = Icons.Rounded.VolumeUp,
+                         contentDescription = "Speaker",
+-                        tint = if (speakerOn) Color.Black else Color.White
++                        tint = Color.White
+                     )
+                 }
+                 IconButton(
+@@ -519,12 +519,12 @@ fun FaceTimeCallOverlay(
+                         .testTag("call_mute_button")
+                         .size(48.dp)
+                         .clip(CircleShape)
+-                        .background(if (call.muted) Color.White else Color.White.copy(alpha = 0.16f))
++                        .background(if (call.muted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
+                 ) {
+                     Icon(
+                         imageVector = if (call.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                         contentDescription = "Mute",
+-                        tint = if (call.muted) Color.Black else Color.White
++                        tint = Color.White
+                     )
+                 }
+                 IconButton(
+@@ -533,12 +533,12 @@ fun FaceTimeCallOverlay(
+                         .testTag("call_video_button")
+                         .size(48.dp)
+                         .clip(CircleShape)
+-                        .background(if (!call.videoEnabled) Color.White else Color.White.copy(alpha = 0.16f))
++                        .background(if (!call.videoEnabled) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
+                 ) {
+                     Icon(
+                         imageVector = if (call.videoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                         contentDescription = "Video",
+-                        tint = if (!call.videoEnabled) Color.Black else Color.White
++                        tint = Color.White
+                     )
+                 }
+                 if (call.videoEnabled) {
+diff --git a/app/src/main/java/com/example/ui/components/IosGlassComponents.kt b/app/src/main/java/com/example/ui/components/IosGlassComponents.kt
+index 1a5c1e0..b809052 100644
+--- a/app/src/main/java/com/example/ui/components/IosGlassComponents.kt
++++ b/app/src/main/java/com/example/ui/components/IosGlassComponents.kt
+@@ -793,10 +793,10 @@ fun GoogleSignInButton(
+         enabled = !isLoading,
+         shape = CircleShape,
+         colors = ButtonDefaults.buttonColors(
+-            containerColor = Color.White,
+-            contentColor = Color.Black,
+-            disabledContainerColor = Color.White.copy(alpha = 0.7f),
+-            disabledContentColor = Color.Black.copy(alpha = 0.6f)
++            containerColor = MaterialTheme.colorScheme.primary,
++            contentColor = Color.White,
++            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
++            disabledContentColor = Color.White.copy(alpha = 0.8f)
+         ),
+         modifier = modifier
+             .testTag("google_sign_in_button")
+@@ -806,7 +806,7 @@ fun GoogleSignInButton(
+         if (isLoading) {
+             CircularProgressIndicator(
+                 modifier = Modifier.size(22.dp),
+-                color = Color.Black,
++                color = Color.White,
+                 strokeWidth = 2.dp
+             )
+         } else {

@@ -1,0 +1,22 @@
+diff --git a/app/src/main/java/com/example/ui/components/BugReportDialog.kt b/app/src/main/java/com/example/ui/components/BugReportDialog.kt
+index cdc7023..67c36f7 100644
+--- a/app/src/main/java/com/example/ui/components/BugReportDialog.kt
++++ b/app/src/main/java/com/example/ui/components/BugReportDialog.kt
+@@ -104,7 +104,7 @@ fun BugReportDialog(
+     var screenshotUri by remember { mutableStateOf<Uri?>(null) }
+     var history by remember { mutableStateOf<List<BugReportHistoryItem>>(emptyList()) }
+ 
+-    // Owner-only list rule + `where("uid", …)` query; sorted client-side because
++    // Owner-only list rule + `whereEqualTo("uid", …)` query; sorted client-side because
+     // orderBy(createdAt) would need a composite index we deliberately avoid.
+     DisposableEffect(uid) {
+         if (uid.isBlank()) return@DisposableEffect onDispose { }
+@@ -122,7 +122,7 @@ fun BugReportDialog(
+                             issueNumber = (data["issueNumber"] as? Number)?.toInt(),
+                             htmlUrl = data["htmlUrl"] as? String,
+                             errorCode = data["errorCode"] as? String,
+-                            createdAtMillis = (data["createdAt"] as? com.google.firebase.firestore.Timestamp)
++                            createdAtMillis = (data["createdAt"] as? com.google.firebase.Timestamp)
+                                 ?.toDate()?.time ?: 0L,
+                         )
+                     }.sortedByDescending { it.createdAtMillis }.take(10)
