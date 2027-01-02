@@ -1,0 +1,56 @@
+name: shots
+on:
+  push:
+    branches: ['shots/**']
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build demo APK (emulator-only patches, never merged)
+        run: |
+          mkdir -p shots
+          cp -r .ci-shots "$RUNNER_TEMP/s"
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          [ -f app/google-services.json ] || git show 89b73fd67a358847a98d6d374a44fd3f06633d9c:app/google-services.json > app/google-services.json
+          python3 "$RUNNER_TEMP/s/patch.py"
+          bash ./gradlew :app:assembleDebug 2>&1 | tee shots/build.log | tail -60
+      - name: Install Firebase tools
+        run: |
+          (cd functions && npm install --no-audit --no-fund)
+          npm install --no-save --no-audit --no-fund firebase-tools@15
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash ${{ runner.temp }}/s/run.sh
+      - name: Publish
+        if: always()
+        run: |
+          cd shots
+          git init -q
+          git config user.name ci-bot
+          git config user.email ci-bot@users.noreply.github.com
+          git add -A
+          git commit -qm "screens for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-screens
