@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/com/example/ui/components/BugReportDialog.kt b/app/src/main/java/com/example/ui/components/BugReportDialog.kt
+index 67c36f7..2c6fa1e 100644
+--- a/app/src/main/java/com/example/ui/components/BugReportDialog.kt
++++ b/app/src/main/java/com/example/ui/components/BugReportDialog.kt
+@@ -109,7 +109,7 @@ fun BugReportDialog(
+     DisposableEffect(uid) {
+         if (uid.isBlank()) return@DisposableEffect onDispose { }
+         val registration = db.collection("bug_reports")
+-            .where("uid", "==", uid)
++            .whereEqualTo("uid", uid)
+             .addSnapshotListener { snap, err ->
+                 if (err == null && snap != null) {
+                     history = snap.documents.mapNotNull { doc ->
